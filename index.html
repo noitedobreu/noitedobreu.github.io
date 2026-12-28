@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Noite do Breu</title>
+<meta name="claude:search" content="Site do jogo de terror 3D Noite do Breu, para PC e celular. Tem a história, os monstros com som, os jeitos de fugir, fotos do jogo, controles, novidades, perguntas e os botões de baixar. No topo o mouse vira lanterna e uma noiva chega mais perto quando a luz sai dela; no meio da página tem um cofre com senha escondida. Visual escuro com placas de cobre, parecido com o menu do jogo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Terror 3D para jogar sozinho ou com até 8 pessoas, no PC e no celular. Seis capítulos, quatro monstros e quatro jeitos de fugir. De graça.">
+<meta name="theme-color" content="#050403">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Noite do Breu"><meta property="og:title" content="Noite do Breu: terror 3D para PC e celular"><meta property="og:description" content="Jogue sozinho ou com até 8 pessoas. Seis capítulos, quatro monstros e quatro jeitos de fugir. De graça."><meta property="og:url" content="https://noitedobreu.github.io/"><meta property="og:image" content="https://noitedobreu.github.io/f/capa.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="f/icone.png">
+<style>
+@font-face{font-family:Cinzel;font-weight:600;src:url(f/cinzel-latin-600-normal.woff2);font-display:swap}@font-face{font-family:"Barlow Condensed";font-weight:500;src:url(f/barlow-condensed-latin-500-normal.woff2);font-display:swap}@font-face{font-family:"Barlow Condensed";font-weight:600;src:url(f/barlow-condensed-latin-600-normal.woff2);font-display:swap}@font-face{font-family:"Reenie Beanie";src:url(f/reenie-beanie-latin-400-normal.woff2);font-display:swap}@font-face{font-family:VT323;src:url(f/vt323-latin-400-normal.woff2);font-display:swap}
+:root{color-scheme:dark;--breu:#050403;--terra:#110a06;--osso:#f1e3c8;--osso2:#bdac90;--cobre:#c98a45;--cobre2:#6d4522;--luz:#ffcf86;--tit:Cinzel,Georgia,serif;--txt:"Barlow Condensed","Arial Narrow",sans-serif;
+--furo:radial-gradient(circle at 0 0,#0000 11px,#000 11.6px) 0 0/51% 51% no-repeat,radial-gradient(circle at 100% 0,#0000 11px,#000 11.6px) 100% 0/51% 51% no-repeat,radial-gradient(circle at 0 100%,#0000 11px,#000 11.6px) 0 100%/51% 51% no-repeat,radial-gradient(circle at 100% 100%,#0000 11px,#000 11.6px) 100% 100%/51% 51% no-repeat}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--breu);color:var(--osso);font:500 20px/1.42 var(--txt);overflow-x:clip}
+h1,h2,h3{font-family:var(--tit);font-weight:600;line-height:1.08;margin:0;text-wrap:balance}h2{font-size:clamp(32px,4.4vw,52px);color:var(--luz)}h3{font-size:25px}p{margin:0}a{color:var(--luz)}img{display:block;max-width:100%}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}:focus-visible{outline:2px solid var(--luz);outline-offset:4px}
+.faixa{padding:clamp(56px,8vw,112px) max(5vw,18px)}.meio{max-width:1240px;margin:auto}.sub{color:var(--osso2);max-width:62ch;margin-top:14px}
+.pl{--b:var(--cobre2);--arco:radial-gradient(circle at 0 0,#0000 11px,var(--b) 11.6px 13px,#0000 13.6px),radial-gradient(circle at 100% 0,#0000 11px,var(--b) 11.6px 13px,#0000 13.6px),radial-gradient(circle at 0 100%,#0000 11px,var(--b) 11.6px 13px,#0000 13.6px),radial-gradient(circle at 100% 100%,#0000 11px,var(--b) 11.6px 13px,#0000 13.6px);-webkit-mask:var(--furo);mask:var(--furo);box-shadow:inset 0 0 0 1.4px var(--b);background:var(--arco),linear-gradient(180deg,#2a190df5,#150d08f5)}
+.bt{display:inline-flex;align-items:center;gap:14px;min-height:58px;padding:11px 28px;font:600 20px/1.15 var(--tit);color:var(--osso);text-decoration:none;text-align:start}.bt small{display:block;font:500 16px/1.2 var(--txt);color:var(--osso2);margin-top:3px}.bt svg{width:27px;height:27px;fill:var(--cobre);flex:none}.bt:hover,.bt:focus-visible{--b:#e8a758;color:#fff3dc}
+.bt.x{--b:#ffd99a;color:#1f0f04;background:var(--arco),radial-gradient(260px 150px at 28% 0%,#ffe9bdcc,#0000 75%),linear-gradient(180deg,#eba452,#b8692a 62%,#8c481b)}.bt.x small{color:#4a260d}.bt.x svg{fill:#3a1c08}.bt.x:hover{filter:brightness(1.1);color:#140902}.bt[aria-disabled=true]{cursor:default;filter:saturate(.35) brightness(.8)}
+.bts{display:flex;flex-wrap:wrap;gap:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.topo{position:relative;height:100svh;min-height:600px;max-height:1100px;overflow:hidden;background:#04060a;touch-action:pan-y}
+.cena,.cena img,.facho{position:absolute;inset:0;width:100%;height:100%}.cena img{object-fit:cover;object-position:68% 50%}#esc{filter:brightness(.52) saturate(.8)}#cla{filter:brightness(1.42) contrast(1.04)}
+.facho{-webkit-mask:radial-gradient(circle var(--r,260px) at var(--x,68%) var(--y,46%),#000 0,#000d 42%,#0005 72%,#0000 100%);mask:radial-gradient(circle var(--r,260px) at var(--x,68%) var(--y,46%),#000 0,#000d 42%,#0005 72%,#0000 100%)}.facho::after{content:"";position:absolute;inset:0;background:radial-gradient(circle var(--r,260px) at var(--x,68%) var(--y,46%),#ffd9961c 0,#ffc56a14 60%,#ffcf8630 78%,#0000 86%)}
+.apaga .facho{opacity:0}.apaga #esc{filter:brightness(0)}
+.topo::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#050403 0,#050403e0 26%,#05040300 58%),linear-gradient(0deg,#050403 0,#05040300 22%)}
+.topo nav{position:absolute;z-index:3;top:0;left:0;right:0;display:flex;gap:clamp(14px,2.2vw,30px);justify-content:flex-end;align-items:center;padding:16px max(5vw,18px);font-size:19px}.topo nav a{color:var(--osso);text-decoration:none;padding:10px 0}.topo nav a:hover{color:var(--luz)}
+.chama{position:absolute;z-index:2;left:max(5vw,18px);top:50%;transform:translateY(-50%);width:min(540px,calc(100% - 36px));display:grid;gap:24px}.chama h1 img{width:min(500px,100%);height:auto;margin-left:-14px}.chama p{font-size:23px;line-height:1.32;max-width:36ch;text-wrap:balance}.chama .mini{font-size:18px;color:var(--osso2);max-width:none}
+.dica{position:absolute;z-index:2;right:max(5vw,18px);bottom:26px;color:#e9dcc2;text-align:right;text-shadow:0 1px 4px #000,0 0 12px #000;transition:opacity .4s}
+@media(max-width:820px){.topo nav a:not(.sempre){display:none}}
+@media(orientation:portrait){.cena{bottom:auto;height:76%}.cena img{object-position:50% 50%}.topo::after{background:linear-gradient(0deg,#050403 4%,#050403d9 34%,#05040300 62%),linear-gradient(180deg,#050403b0,#05040300 24%)}.chama{top:auto;bottom:74px;transform:none;gap:14px}.chama h1 img{width:min(340px,82vw)}.chama p{font-size:21px}.dica{left:max(5vw,18px);right:auto;text-align:left;font-size:18px;bottom:24px;color:var(--luz)}}
+</style>
+<header class="topo" id="topo">
+ <div class="cena" id="cena" aria-hidden="true">
+  <picture><source media="(orientation:portrait)" srcset="f/ep0.webp"><img id="esc" src="f/e0.webp" alt="" width="1920" height="1080"></picture>
+  <div class="facho" id="facho"><picture><source media="(orientation:portrait)" srcset="f/cp0.webp"><img id="cla" src="f/c0.webp" alt="" width="1920" height="1080"></picture></div>
+ </div>
+ <nav aria-label="Partes do site"><a href="#historia">História</a><a href="#monstros">Monstros</a><a href="#fugas">Fugas</a><a href="#fotos">Fotos</a><a href="#cofre">Cofre</a><a href="#perguntas">Perguntas</a><a class="sempre" href="https://discord.gg/nUWcuqCERK">Discord</a><a class="sempre" href="#baixar"><b>Baixar</b></a></nav>
+ <div class="chama">
+  <h1><img src="f/logo.webp" alt="Noite do Breu" width="1000" height="457"></h1>
+  <p>Terror 3D para jogar sozinho ou com até 8 pessoas, no PC e no celular. É de graça.</p>
+  <div class="bts" id="bt-topo">
+   <a class="pl bt x baixa" data-a="pc" href="#baixar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.500 10.500 4.400v7H3zM11.700 4.200 21 2.800v8.600h-9.300zM3 12.600h7.500v7L3 18.500zM11.700 12.600H21v8.600l-9.300-1.400z"/></svg><span>Baixar para PC<small>Windows 10 e 11</small></span></a>
+   <a class="pl bt baixa" data-a="cel" href="#baixar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 1.800h10A1.800 1.800 0 0 1 18.800 3.600v16.800a1.800 1.800 0 0 1-1.800 1.800H7a1.800 1.800 0 0 1-1.800-1.800V3.600A1.800 1.800 0 0 1 7 1.800zM7.200 5v12.600h9.600V5zM12 18.700a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200z"/></svg><span>Baixar para celular<small>Android 7 ou mais novo</small></span></a>
+  </div>
+  <p class="mini">Versão <span class="ver">10.2</span>. Depois de instalado, o jogo se atualiza sozinho.</p>
+ </div>
+ <p class="dica" id="dica" role="status">Mexa o mouse: ele é a sua lanterna.</p>
+</header>
+
+<style>
+.hist{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(28px,5vw,80px);align-items:center}.hist .sub{font-size:23px;line-height:1.4;color:var(--osso)}.hist .bts{margin-top:26px}
+.papel{background:linear-gradient(170deg,#e9dcb8,#cdb988 70%,#b99f6b);color:#2b2013;padding:34px 30px 30px;font:29px/1.02 "Reenie Beanie",cursive;transform:rotate(2.2deg);box-shadow:0 24px 50px #000c,inset 0 0 60px #7a5a2c55;white-space:pre-line;border-radius:2px;position:relative}.papel::before{content:"";position:absolute;left:50%;top:-12px;width:92px;height:26px;margin-left:-46px;background:#d9cda0b8;transform:rotate(-3deg)}.papel b{font-weight:400;font-size:40px;line-height:.6}
+.fila{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px max(5vw,18px) 22px;margin:44px calc(-1*max(5vw,18px)) 0;scrollbar-color:var(--cobre2) #0000;scrollbar-width:thin}
+.cap{flex:0 0 min(520px,82vw);scroll-snap-align:center;position:relative;aspect-ratio:16/11;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:22px 26px}.cap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cap::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#050403f5 6%,#050403c4 38%,#05040300 74%)}.cap>*:not(img){position:relative;z-index:1}.cap p{margin-top:8px;line-height:1.3}.cap small{font-size:18px;color:var(--osso2)}.cap.t img{filter:blur(9px) grayscale(.7) brightness(.42);scale:1.1}.cap.t h3{color:var(--osso2)}.cap svg{width:34px;height:34px;fill:var(--cobre);margin-bottom:auto}
+.setas{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}.setas button{width:52px;height:48px;font:600 24px/1 var(--tit)}
+@media(max-width:860px){.hist{grid-template-columns:minmax(0,1fr)}.papel{max-width:430px;margin:8px auto 0}}
+</style>
+<section class="faixa" id="historia" style="background:linear-gradient(180deg,#050403,#110a06 40%,#050403)">
+ <div class="meio">
+  <div class="hist">
+   <div><h2>A Marina mandou mensagem de dentro do colégio</h2><p class="sub">Só que o Colégio Santa Zilda fechou em 1987. Vocês entraram para buscar ela, e o portão trancou sozinho. Agora é achar um jeito de sair antes que alguma coisa ache vocês.</p>
+   <div class="bts"><button class="pl bt" id="narra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500 20 12 6 20.500z"/></svg><span>Ouvir a história<small>A mesma voz que abre o jogo</small></span></button></div></div>
+   <div class="papel" id="papel" tabindex="0">Irmã Celeste,
+
+troquei a senha do cofre e separei os números, do jeito que a senhora mandou.
+
+O primeiro é <b id="n0">4</b>.
+
+O segundo eu só falo por telefone. O terceiro ficou no computador. O último está no espelho.
+
+Antenor</div>
+  </div>
+  <div class="fila" id="caps" tabindex="0" aria-label="Capítulos">
+   <article class="cap"><img src="f/colegio.webp" alt="Fachada do colégio à noite, na chuva" loading="lazy" width="1280" height="720"><h3>Santa Zilda</h3><small>Capítulo 1, no colégio</small><p>Dizem que uma noiva morreu aqui, esperando. Se você olhar, ela para.</p></article>
+   <article class="cap"><img src="f/hospital.webp" alt="Corredor do hospital com um vulto alto no fundo" loading="lazy" width="1280" height="720"><h3>Plantão</h3><small>Capítulo 2, no hospital</small><p>O celular da Marina tocou no hospital abandonado. Alguém atendeu e ficou só respirando.</p></article>
+   <article class="cap"><img src="f/mata.webp" alt="Mata fechada, com neblina e um palhaço parado" loading="lazy" width="1280" height="720"><h3>Lona queimada</h3><small>Capítulo 3, na mata</small><p>O palhaço Guizo nunca foi achado. As caixinhas de música dele ainda tocam.</p></article>
+   <article class="cap t"><img src="f/sala.webp" alt="" loading="lazy" width="1280" height="720"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H5.500v12h13V10H17V7a5 5 0 0 0-5-5zm-2.800 8V7a2.800 2.800 0 0 1 5.600 0v3z"/></svg><h3>Blecaute</h3><small>Capítulo 4</small><p>Trancado. Abre quando você foge do anterior.</p></article>
+   <article class="cap t"><img src="f/necro.webp" alt="" loading="lazy" width="1280" height="720"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H5.500v12h13V10H17V7a5 5 0 0 0-5-5zm-2.800 8V7a2.800 2.800 0 0 1 5.600 0v3z"/></svg><h3>Ala fechada</h3><small>Capítulo 5</small><p>Trancado. Aqui tem mais de um atrás de você.</p></article>
+   <article class="cap t"><img src="f/cabana.webp" alt="" loading="lazy" width="1280" height="720"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H5.500v12h13V10H17V7a5 5 0 0 0-5-5zm-2.800 8V7a2.800 2.800 0 0 1 5.600 0v3z"/></svg><h3>A última noite</h3><small>Capítulo 6</small><p>Trancado. São sete finais, e nem todos são bons.</p></article>
+  </div>
+  <div class="setas"><button class="pl" data-fila="caps" data-d="-1" aria-label="Capítulo anterior">‹</button><button class="pl" data-fila="caps" data-d="1" aria-label="Próximo capítulo">›</button></div>
+ </div>
+</section>
+
+<style>
+#monstros{background:#050403;padding-inline:0}#monstros .meio{padding-inline:max(5vw,18px);max-width:calc(1240px + 2*max(5vw,18px))}
+.mons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:40px}.mon{position:relative;display:flex;flex-direction:column}.mon .fo{position:relative;aspect-ratio:4/5;overflow:hidden;width:100%;padding:0;text-align:start}.mon img{width:100%;height:100%;object-fit:cover;filter:brightness(.42) saturate(.75);transition:filter .5s,scale .9s}.mon .fo:hover img,.mon .fo:focus-visible img,.mon.on img{filter:none;scale:1.04}.mon .fo::after{content:"";position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(0deg,#050403,#05040300)}
+.mon .ouve{position:absolute;z-index:1;left:22px;bottom:14px;display:flex;gap:10px;align-items:center;color:var(--luz);font-weight:600}.mon .ouve svg{width:26px;height:26px;fill:currentColor}.mon div{padding:8px 22px 0}.mon h3{font-size:28px;color:var(--osso)}.mon p{margin-top:8px;line-height:1.34;color:var(--osso2)}.mon p b{color:var(--osso);font-weight:600}
+@media(max-width:980px){.mons{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.mon{flex:0 0 min(360px,76vw);scroll-snap-align:center}.mon img{filter:brightness(.8)}}
+</style>
+<section class="faixa" id="monstros">
+ <div class="meio"><h2>Quatro monstros, e cada um caça de um jeito</h2><p class="sub">Clique em cada um para ouvir. Se estiver de fone, abaixe um pouco antes.</p></div>
+ <div class="mons">
+  <article class="mon"><button class="fo" data-som="r0"><img src="f/m0.webp" alt="A Noiva, de cabelo preto comprido e vestido sujo de sangue" loading="lazy" width="960" height="1200"><span class="ouve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3zM15 8.200a5 5 0 0 1 0 7.600l-1.300-1.600a3 3 0 0 0 0-4.400zm2.600-3.100a9 9 0 0 1 0 13.800l-1.300-1.500a7 7 0 0 0 0-10.800z"/></svg>Ouvir</span></button><div><h3>A Noiva</h3><p>Só anda quando ninguém está olhando para ela. Quando grita, as lanternas apagam.</p><p><b>Para escapar:</b> ande de costas, sem tirar o olho dela.</p></div></article>
+  <article class="mon"><button class="fo" data-som="r1"><img src="f/m1.webp" alt="O Comprido, magro, com os olhos costurados" loading="lazy" width="960" height="1200"><span class="ouve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3zM15 8.200a5 5 0 0 1 0 7.600l-1.300-1.600a3 3 0 0 0 0-4.400zm2.600-3.100a9 9 0 0 1 0 13.800l-1.300-1.500a7 7 0 0 0 0-10.800z"/></svg>Ouvir</span></button><div><h3>O Comprido</h3><p>Costuraram os olhos dele. Não enxerga nada, mas ouve tudo, até a sua voz no microfone.</p><p><b>Para escapar:</b> agache, ou fique parado e deixe ele passar.</p></div></article>
+  <article class="mon"><button class="fo" data-som="r2"><img src="f/m2.webp" alt="O Costurado, com olhos demais e muitos braços" loading="lazy" width="960" height="1200"><span class="ouve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3zM15 8.200a5 5 0 0 1 0 7.600l-1.300-1.600a3 3 0 0 0 0-4.400zm2.600-3.100a9 9 0 0 1 0 13.800l-1.300-1.500a7 7 0 0 0 0-10.800z"/></svg>Ouvir</span></button><div><h3>O Costurado</h3><p>Feito com pedaços de gente. Anda no teto e pula em linha reta.</p><p><b>Para escapar:</b> olhe para cima antes de entrar, e vire a esquina quando ele encolher.</p></div></article>
+  <article class="mon"><button class="fo" data-som="r3"><img src="f/m3.webp" alt="Guizo, o palhaço, sorrindo com dentes demais" loading="lazy" width="960" height="1200"><span class="ouve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3zM15 8.200a5 5 0 0 1 0 7.600l-1.300-1.600a3 3 0 0 0 0-4.400zm2.600-3.100a9 9 0 0 1 0 13.800l-1.300-1.500a7 7 0 0 0 0-10.800z"/></svg>Ouvir</span></button><div><h3>Guizo</h3><p>O palhaço deixa caixinhas de música no chão. Se uma tocar, ele vem.</p><p><b>Para escapar:</b> viu uma caixinha? Chegue agachado e feche.</p></div></article>
+ </div>
+</section>
+
+<style>
+#fugas{background:linear-gradient(180deg,#050403,#0b1220 30%,#0b1220 72%,#050403)}
+.fugas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:40px}.fu{position:relative;overflow:hidden;min-height:clamp(340px,34vw,440px);display:flex;flex-direction:column;justify-content:flex-end;padding:26px 30px}.fu img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.fu::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#050403f7 4%,#050403c9 36%,#05040300 76%)}.fu h3,.fu p{position:relative;z-index:1}.fu h3{font-size:31px;color:var(--luz)}.fu p{margin-top:8px;max-width:52ch}
+@media(max-width:760px){.fugas{grid-template-columns:minmax(0,1fr)}.fu{min-height:380px;padding:22px}}
+</style>
+<section class="faixa" id="fugas">
+ <div class="meio"><h2>Quatro jeitos de fugir</h2><p class="sub">Ferramentas, chaves e peças mudam de lugar toda partida. Você escolhe por onde tentar, e o seu final depende disso.</p>
+  <div class="fugas">
+   <article class="fu"><img src="f/portao.webp" alt="Portão de ferro pregado com tábuas" loading="lazy" width="1280" height="720"><h3>Pelo portão</h3><p>Arranque as tábuas com o pé de cabra, abra o cadeado, monte o motor com quatro peças, ligue os três geradores e gire a manivela.</p></article>
+   <article class="fu"><img src="f/carro.webp" alt="Carro velho com o capô aberto e sem uma roda" loading="lazy" width="1280" height="720"><h3>De carro</h3><p>Falta bateria, roda, gasolina, vela do motor e chave. Coloque uma por uma e reze para o motor pegar.</p></article>
+   <article class="fu"><img src="f/cerca.webp" alt="Cerca de arame com um pano vermelho amarrado" loading="lazy" width="1280" height="720"><h3>Pela cerca</h3><p>Procure o pedaço marcado com um pano vermelho. Com alicate e luva de borracha, dá para cortar sem levar choque.</p></article>
+   <article class="fu"><img src="f/tunel.webp" alt="Alçapão escondido no chão" loading="lazy" width="1280" height="720"><h3>Pela passagem secreta</h3><p>Tem um alçapão escondido e uma chave enferrujada. A chave está no cofre, e a senha está em quatro lugares.</p></article>
+  </div>
+ </div>
+</section>
+
+<style>
+.gal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(150px,17vw,220px);gap:12px;margin-top:40px}.gal button{position:relative;overflow:hidden;padding:0;text-align:start}.gal img{width:100%;height:100%;object-fit:cover;transition:scale .8s,filter .4s;filter:brightness(.86)}.gal button:hover img{scale:1.05;filter:none}.gal span{position:absolute;inset:auto 0 0;padding:34px 16px 12px;background:linear-gradient(0deg,#050403ee,#05040300);line-height:1.25;font-size:19px}.gal .g2{grid-column:span 2;grid-row:span 2}.gal .g2 span{font-size:22px}
+.tocando{position:relative}.tocando::before{content:"";position:absolute;z-index:1;right:14px;top:14px;width:15px;height:15px;border-radius:50%;background:#ff4a2e;box-shadow:0 0 0 0 #ff4a2e;animation:toca 1.5s infinite}@keyframes toca{to{box-shadow:0 0 0 22px #ff4a2e00}}
+dialog{border:0;padding:0;background:#050403f7;color:var(--osso);max-width:none;max-height:none;width:100vw;height:100dvh;margin:0}dialog::backdrop{background:#000}dialog>div{height:100%;display:grid;grid-template-rows:1fr auto;place-items:center;gap:12px;padding:18px}dialog img{max-width:100%;max-height:calc(100dvh - 120px)}dialog p{text-align:center;padding:0 60px}dialog .fecha{position:absolute;right:14px;top:14px;width:52px;height:48px;font:600 22px var(--tit)}dialog .ant,dialog .prox{position:absolute;bottom:16px;width:52px;height:48px;font:600 24px/1 var(--tit)}dialog .ant{left:14px}dialog .prox{right:14px}
+@media(max-width:860px){.gal{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(130px,36vw,230px)}}
+</style>
+<section class="faixa" id="fotos">
+ <div class="meio"><h2>O que tem lá dentro</h2><p class="sub">Tudo aqui é foto tirada dentro do jogo. Clique para ver grande. O telefone está tocando: alguém devia atender.</p>
+  <div class="gal" id="gal">
+   <button class="g2"><img src="f/necro.webp" alt="Necrotério com corpos cobertos por lençóis" loading="lazy" width="1280" height="720"><span>No necrotério do hospital, nem todo mundo está quieto</span></button>
+   <button class="tocando" id="fone"><img src="f/fone.webp" alt="Telefone preto de disco em cima de uma mesa" loading="lazy" width="1280" height="720"><span>Se tocar, atenda. Barulho sem resposta chama o monstro</span></button>
+   <button><img src="f/poco.webp" alt="Poço de pedra no meio do mato" loading="lazy" width="1280" height="720"><span>Dá para descer no poço, se você achar a corda</span></button>
+   <button><img src="f/perua.webp" alt="Ambulância velha parada na grama" loading="lazy" width="1280" height="720"><span>A perua velha é um bom esconderijo. Uma vez só</span></button>
+   <button><img src="f/torre.webp" alt="Caixa d'água alta vista de baixo" loading="lazy" width="1280" height="720"><span>De cima da caixa d'água dá para ver o terreno todo</span></button>
+   <button><img src="f/labirinto.webp" alt="Corredor de folhas dentro do labirinto" loading="lazy" width="1280" height="720"><span>No meio do labirinto sempre tem alguma coisa boa</span></button>
+   <button><img src="f/sala.webp" alt="Sala de aula vazia com carteiras espalhadas" loading="lazy" width="1280" height="720"><span>Quando a luz volta numa ala, as câmeras também voltam</span></button>
+   <button class="g2"><img src="f/noiva.webp" alt="A Noiva parada no corredor do colégio" loading="lazy" width="1280" height="720"><span>Ela não corre. Ela já está mais perto</span></button>
+   <button><img src="f/cofre-foto.webp" alt="Cofre verde com teclado de números" loading="lazy" width="1280" height="720"><span>A senha do cofre muda toda partida</span></button>
+   <button><img src="f/cirurgia.webp" alt="Sala de cirurgia escura com macas" loading="lazy" width="1280" height="720"><span>Aqui um médico costurava gente com gente</span></button>
+  </div>
+ </div>
+</section>
+<dialog id="ver" aria-label="Foto grande"><div><img id="ver-i" alt=""><p id="ver-t"></p></div><button class="pl fecha" aria-label="Fechar">×</button><button class="pl ant" aria-label="Foto anterior">‹</button><button class="pl prox" aria-label="Próxima foto">›</button></dialog>
+
+<style>
+#amigos{background:linear-gradient(180deg,#050403,#0d1626 26%,#0d1626 76%,#050403)}.ami{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,5vw,76px);align-items:center}.ami ul{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:18px}.ami li{display:grid;grid-template-columns:44px 1fr;gap:16px;align-items:start}.ami li svg{width:34px;height:34px;fill:var(--cobre);margin-top:3px}.ami li b{display:block;font:600 21px/1.2 var(--tit);color:var(--osso)}.ami li span{color:#b9c0cc}
+.telas{position:relative;padding:0 0 13% 0}.telas img{height:auto}.telas .pc{width:100%;border-radius:8px;box-shadow:0 0 0 1px #ffffff1f,0 30px 70px #000c}.telas .cel{position:absolute;right:-3%;bottom:0;width:58%;border-radius:18px;border:7px solid #0a0a0c;box-shadow:0 0 0 1px #ffffff38,0 24px 50px #000}
+@media(max-width:860px){.ami{grid-template-columns:minmax(0,1fr)}.telas .cel{right:0}}
+</style>
+<section class="faixa" id="amigos">
+ <div class="meio ami">
+  <div><h2>Chame os amigos. Ou deixe algum para trás</h2>
+   <ul>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zm8.500 1.500a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM8 12.500c4 0 6.500 2.200 6.500 5.500v2h-13v-2c0-3.300 2.500-5.500 6.500-5.500zm8.500.500c3.500 0 6 1.900 6 5v2h-6v-2c0-1.900-.7-3.500-1.900-4.700.6-.2 1.200-.3 1.900-.3z"/></svg><div><b>Até 8 na mesma noite</b><span>Crie uma sala e passe o código de quatro letras. Quem está no celular joga com quem está no PC.</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500a3.400 3.400 0 0 1 3.400 3.400v5.600a3.400 3.400 0 0 1-6.800 0V5.900A3.400 3.400 0 0 1 12 2.500zM5.400 11h2a4.600 4.600 0 0 0 9.200 0h2a6.600 6.600 0 0 1-5.600 6.500V20h3v2H8v-2h3v-2.500A6.600 6.600 0 0 1 5.400 11z"/></svg><div><b>Voz por aproximação</b><span>Só quem está perto ouve você, e a parede abafa. O monstro também escuta.</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4.500v15L7 15H3zM15 8.200a5 5 0 0 1 0 7.600l-1.300-1.600a3 3 0 0 0 0-4.400z"/></svg><div><b>Pistas divididas</b><span>O bilhete do cofre só aparece direito para um, e o espelho para outro. Vocês vão ter que conversar.</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c5 0 8.500 4 10 7-1.500 3-5 7-10 7S3.500 15 2 12c1.500-3 5-7 10-7zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.200a1.800 1.800 0 1 1 0 3.600 1.800 1.800 0 0 1 0-3.600z"/></svg><div><b>Pelos olhos do outro</b><span>Cada um tem três vidas. Perdeu todas? Você assiste em primeira pessoa quem ficou.</span></div></li>
+   </ul></div>
+  <div class="telas"><img class="pc" src="f/tela-pc.webp" alt="O jogo no computador, com a lanterna na mão" loading="lazy" width="1280" height="720"><img class="cel" src="f/tela-cel.webp" alt="O jogo no celular, com os botões na tela" loading="lazy" width="1266" height="585"></div>
+ </div>
+</section>
+
+<style>
+#cofre{background:#0a0705 radial-gradient(70% 60% at 72% 46%,#2b1a0e,#0000)}.cof{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(30px,6vw,90px);align-items:center}
+.pistas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:30px;max-width:520px}.pistas div{text-align:center;color:var(--osso2);font-size:18px;line-height:1.2}.pistas b{display:grid;place-items:center;height:74px;margin-bottom:8px;font:400 52px/1 VT323,monospace;color:#5a4632;box-shadow:inset 0 0 0 1.4px var(--cobre2);background:#120b07}.pistas .tem b{color:#9dff9a;box-shadow:inset 0 0 0 1.6px #7ee07a;text-shadow:0 0 14px #6cff66aa}.pistas .tem{color:var(--osso)}
+.caixa{position:relative;width:min(420px,100%);aspect-ratio:1/1.12;margin:auto;perspective:1300px;background:#0b0f0d;box-shadow:0 0 0 14px #1f2f28,0 0 0 16px #0b120f,0 40px 80px #000}.dentro{position:absolute;inset:0;display:grid;align-content:center;gap:12px;padding:26px;text-align:center;background:radial-gradient(circle at 50% 30%,#3a2412,#0c0704)}.dentro h3{color:var(--luz)}.dentro a{justify-content:center;text-align:center}
+.porta{position:absolute;inset:0;transform-origin:0 50%;transition:transform 1.5s cubic-bezier(.5,.05,.2,1);background:radial-gradient(circle at 26% 16%,#ffffff1c,#0000 46%),linear-gradient(150deg,#4a6d5f,#2b4439 48%,#1a2b24);box-shadow:inset 0 0 0 3px #0c1512,inset 0 0 0 12px #35534700,inset 5px 5px 0 #7fa8963d,inset -6px -6px 0 #0a130f;padding:30px 32px;display:grid;grid-template-rows:auto 1fr;gap:20px;backface-visibility:hidden}.aberto .porta{transform:rotateY(-112deg);pointer-events:none}
+.visor{height:74px;background:#061208;box-shadow:inset 0 0 0 3px #0b130f,inset 0 0 26px #000;color:#7dff78;font:400 58px/74px VT323,monospace;letter-spacing:.24em;text-align:center;padding-left:.24em;text-shadow:0 0 12px #58ff52}.visor.erro{color:#ff6a52;text-shadow:0 0 12px #ff3a20}.tecs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.tecs button{font:600 28px/1 var(--txt);color:#0f1814;background:linear-gradient(180deg,#d8dfd9,#98a69d);border-radius:7px;box-shadow:0 4px 0 #3c4a43,0 7px 12px #0008;min-height:52px}.tecs button:active{transform:translateY(3px);box-shadow:0 1px 0 #3c4a43}.tecs .lg{font-size:19px;background:linear-gradient(180deg,#e7b57a,#b06f33)}
+@media(max-width:860px){.cof{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="faixa" id="cofre">
+ <div class="meio cof">
+  <div><h2>Este cofre também tem senha</h2><p class="sub">São quatro números, um em cada lugar desta página: num papel, num telefone, num computador e num espelho. Igual no jogo, a senha muda toda vez.</p>
+   <div class="pistas" id="pistas"><div><b>?</b>Papel</div><div><b>?</b>Telefone</div><div><b>?</b>Computador</div><div><b>?</b>Espelho</div></div></div>
+  <div class="caixa" id="caixa"><div class="dentro" id="dentro" inert><h3>Você abriu!</h3><p>Leva estes papéis de parede. A chave enferrujada fica para o jogo.</p><a class="pl bt" href="f/papel-pc.jpg" target="_blank" rel="noopener">Para o computador</a><a class="pl bt" href="f/papel-cel.jpg" target="_blank" rel="noopener">Para o celular</a></div>
+   <div class="porta" id="porta"><div class="visor" id="visor" role="status" aria-label="Visor do cofre">----</div><div class="tecs" id="tecs"></div></div></div>
+ </div>
+</section>
+
+<style>
+.joga{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr);gap:clamp(30px,5vw,80px);align-items:start}.ctr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px clamp(24px,4vw,56px);margin-top:32px}.ctr h3{margin-bottom:12px}.ctr dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:0 18px}.ctr dt,.ctr dd{margin:0;padding:8px 0;border-bottom:1px solid #ffffff14}.ctr dt{font-weight:600;color:var(--luz)}.ctr dd{color:var(--osso2)}
+.espelho{position:relative;aspect-ratio:3/4.1;width:min(330px,100%);margin:auto;border:18px solid #3b2412;border-image:linear-gradient(145deg,#8a5a2c,#2a170a 40%,#6b431f 62%,#1d0f06) 18;background:radial-gradient(80% 60% at 40% 24%,#c8d8dc40,#0000 70%),linear-gradient(160deg,#5c6e73,#20292c 46%,#0c1113);box-shadow:0 30px 60px #000b;overflow:hidden;width:min(330px,100%);padding:0;display:block}.espelho img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.0;transition:opacity 3s}.espelho.on img{opacity:.34}.espelho i{position:absolute;inset:0;background:radial-gradient(60% 46% at 50% 44%,#dfe9ea9c,#dfe9ea1a 76%);opacity:.12;transition:opacity 1.6s}.espelho.on i{opacity:1}.espelho b{position:absolute;inset:0;display:grid;place-items:center;font:400 250px/1 "Reenie Beanie",cursive;color:#131a1c;opacity:0;transition:opacity 1.4s 1.2s}.espelho.on b{opacity:.86}.leg{text-align:center;color:var(--osso2);margin-top:16px}
+@media(max-width:860px){.joga{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){.ctr{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="faixa" id="jogar" style="background:linear-gradient(180deg,#0a0705,#050403)">
+ <div class="meio joga">
+  <div><h2>Como jogar</h2><p class="sub">Correr faz barulho, agachar quase não faz. Se ele te viu, suma da vista: ele procura um pouco e desiste. E não use o mesmo esconderijo duas vezes, porque ele lembra.</p>
+   <div class="ctr">
+    <div><h3>No computador</h3><dl><dt>W A S D</dt><dd>Andar</dd><dt>Mouse</dt><dd>Olhar</dd><dt>Shift</dt><dd>Correr</dd><dt>C</dt><dd>Agachar</dd><dt>E</dt><dd>Pegar, abrir, usar</dd><dt>1 a 4</dt><dd>Escolher o item da bolsa</dd><dt>G</dt><dd>Soltar o item</dd><dt>F</dt><dd>Lanterna</dd><dt>R</dt><dd>Espiar pela fechadura</dd><dt>Espaço</dt><dd>Prender o ar no esconderijo</dd><dt>Z</dt><dd>Falar com quem está perto</dd></dl></div>
+    <div><h3>No celular</h3><dl><dt>Dedo na esquerda</dt><dd>Andar. Empurre até o fim para correr</dd><dt>Dedo na direita</dt><dd>Olhar em volta</dd><dt>Botão da mão</dt><dd>Pegar, abrir, usar</dd><dt>Bolsa</dt><dd>Toque no item para escolher, toque de novo para usar</dd><dt>Botão do olho</dt><dd>Espiar pela fechadura</dd><dt>Microfone</dt><dd>Segure para falar</dd></dl><p class="sub">No PC também dá para usar controle.</p></div>
+   </div></div>
+  <div><button class="espelho" id="espelho" aria-label="Espelho embaçado. Fique olhando para ele"><img src="f/cp3.webp" alt="" loading="lazy"><i></i><b id="n3">7</b></button><p class="leg">Chegue perto do espelho e espere.</p></div>
+ </div>
+</section>
+
+<style>
+.mon-pc{background:linear-gradient(180deg,#cfc8b4,#a59d86);padding:22px 22px 46px;border-radius:14px;box-shadow:0 34px 70px #000c,inset 0 2px 0 #ffffff80;position:relative;max-width:980px;margin:40px auto 0}.mon-pc::after{content:"";position:absolute;right:30px;bottom:18px;width:12px;height:12px;border-radius:50%;background:#74ff6e;box-shadow:0 0 12px #6cff66}.crt{background:radial-gradient(#0a2410,#030b05);color:#8dff88;font:400 23px/1.25 VT323,monospace;border-radius:10px;padding:26px;min-height:380px;box-shadow:inset 0 0 0 4px #1a1a16,inset 0 0 90px #000;display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:26px;position:relative;overflow:hidden}.crt::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#0003 2px 4px)}.crt nav{all:unset;display:grid;align-content:start;gap:4px}.crt button{font:inherit;text-align:start;padding:8px 10px;min-height:44px}.crt button:hover{background:#0f3d17}.crt button[aria-pressed=true]{background:#8dff88;color:#04120a}.crt h3{font:400 32px/1.1 VT323,monospace;margin-bottom:12px}.crt ul{margin:0;padding-left:1.1em;display:grid;gap:7px}
+@media(max-width:700px){.crt{grid-template-columns:minmax(0,1fr);padding:18px;gap:14px}.crt nav{display:flex;flex-wrap:wrap}.mon-pc{padding:12px 12px 40px}}
+</style>
+<section class="faixa" id="novidades">
+ <div class="meio"><h2>Novidades</h2><p class="sub">O computador da secretaria ainda liga. Tem um recado para cada versão, e um que não era para você ler.</p>
+  <div class="mon-pc"><div class="crt"><nav id="msgs" aria-label="Recados"></nav><div id="msg" aria-live="polite"></div></div></div>
+ </div>
+</section>
+
+<style>
+#baixar{position:relative;background:#050403;overflow:hidden}#baixar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:.42}#baixar::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#050403,#05040399 30%,#050403b0 70%,#050403)}#baixar .meio{position:relative;z-index:1}
+.bxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}.bx{padding:28px 28px 30px;display:flex;flex-direction:column;gap:16px}.bx h3{font-size:28px;color:var(--osso)}.bx p{color:var(--osso2);flex:1}.bx .bt{justify-content:center;width:100%;text-align:center}.bx ol{margin:0;padding-left:1.15em;color:var(--osso2);display:grid;gap:7px}.bx summary{cursor:pointer;color:var(--luz);padding:8px 0}.aviso{margin-top:20px;color:var(--luz);min-height:1.4em}
+@media(max-width:940px){.bxs{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="faixa" id="baixar"><img src="f/noiva.webp" alt="" loading="lazy">
+ <div class="meio"><h2>Baixar o jogo</h2><p class="sub">Você baixa uma vez só. Quando sair versão nova, o jogo percebe ao abrir e baixa apenas o que mudou.</p>
+  <div class="bxs">
+   <div class="pl bx"><h3>Computador</h3><p>Windows 10 ou 11 de 64 bits, 4 GB de memória e uns 500 MB livres. No gráfico Baixo ele foi feito para rodar em PC fraco.</p><a class="pl bt x baixa" data-a="pc" href="#baixar"><span>Baixar o instalador<small id="tam-pc">Para Windows</small></span></a><details><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>Se aparecer uma tela azul do Windows, clique em Mais informações e depois em Executar assim mesmo. Ela aparece em jogo independente, que não tem a assinatura paga da Microsoft.</li><li>Clique em Instalar e pronto. O atalho fica na área de trabalho.</li></ol></details></div>
+   <div class="pl bx"><h3>Celular Android</h3><p>Android 7 ou mais novo e uns 100 MB livres. Joga deitado, com os botões na tela, e entra na mesma sala de quem está no PC.</p><a class="pl bt x baixa" data-a="cel" href="#baixar"><span>Baixar o aplicativo<small id="tam-cel">Arquivo APK</small></span></a><details><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>O Android vai pedir para permitir instalar apps desta fonte. Permita e volte.</li><li>Toque em Instalar.</li></ol></details></div>
+   <div class="pl bx"><h3>Play Store</h3><p>O jogo está indo para a loja do Google. Enquanto isso, baixe o aplicativo aqui do lado: é o mesmo jogo.</p><a class="pl bt" aria-disabled="true"><span>Em breve</span></a></div>
+  </div>
+  <p class="aviso" id="aviso" role="status"></p>
+ </div>
+</section>
+
+<style>
+#perguntas details{border-bottom:1px solid #ffffff1c}#perguntas summary{cursor:pointer;font:600 23px/1.25 var(--tit);padding:20px 0;list-style:none;display:flex;justify-content:space-between;gap:20px}#perguntas summary::after{content:"+";color:var(--cobre);font-size:28px;line-height:1}#perguntas details[open] summary::after{content:"−"}#perguntas details p{padding:0 0 22px;color:var(--osso2);max-width:70ch}
+footer{padding:50px max(5vw,18px) 60px;background:#0a0604;color:var(--osso2);font-size:18px}footer .meio{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:center;justify-content:space-between}footer img{width:190px;height:auto}footer nav{all:unset;display:flex;flex-wrap:wrap;gap:8px 26px}footer nav a{padding:10px 0}
+</style>
+<section class="faixa" id="perguntas"><div class="meio" style="max-width:940px"><h2 style="margin-bottom:22px">Perguntas</h2>
+ <details><summary>É de graça mesmo?</summary><p>É. Não tem anúncio e não tem nada para comprar com dinheiro de verdade. A lojinha do jogo usa o dinheiro que você acha nas gavetas durante as partidas.</p></details>
+ <details><summary>Meu PC é fraco. Roda?</summary><p>O jogo já começa no gráfico Baixo e ajusta a imagem sozinho para não travar. Se sobrar máquina, dá para subir até o Ultra nos ajustes.</p></details>
+ <details><summary>Precisa de internet?</summary><p>Para jogar sozinho, não. Precisa de internet para jogar com os amigos e para baixar as atualizações.</p></details>
+ <details><summary>Não consigo entrar na sala do meu amigo</summary><p>Fechem e abram o jogo, os dois, com internet: assim todo mundo fica na mesma versão. Se continuar, libere o jogo no firewall do Windows e confira o código de quatro letras.</p></details>
+ <details><summary>É muito pesado para criança?</summary><p>Tem sangue, corpos, sustos de repente e luz piscando. Não é um jogo para criança. Nos ajustes existe uma opção que reduz flashes, tremores e sustos.</p></details>
+ <details><summary>Achei um erro. Onde eu falo?</summary><p>No nosso <a href="https://discord.gg/nUWcuqCERK">Discord</a>. Manda uma foto da tela e diz a versão, que aparece no cantinho do menu.</p></details>
+</div></section>
+
+<footer><div class="meio"><img src="f/logo.webp" alt="Noite do Breu" loading="lazy" width="1000" height="457"><nav aria-label="Rodapé"><a href="https://discord.gg/nUWcuqCERK">Discord</a><a href="#baixar">Baixar</a><a href="privacidade.html">Privacidade</a></nav><p>Versão <span class="ver">10.2</span></p></div></footer>
+
+<script>
+{
+const NO_AR = false, BASE = 'https://github.com/noitedobreu/noitedobreu.github.io/releases/latest/download/', ARQ = { pc: 'Instalar.Noite.do.Breu.exe', cel: 'Noite.do.Breu.apk' };
+const $ = i => document.getElementById(i), calmo = matchMedia('(prefers-reduced-motion:reduce)').matches, dedo = matchMedia('(pointer:coarse)').matches;
+// ---------- sons ----------
+let voz = null; const toca = (n, fim) => { voz?.pause(); voz = new Audio('s/' + n + '.mp3'); voz.onended = fim || null; voz.play().catch(() => fim?.()) }, efeito = (n, v = .6) => { const a = new Audio('s/' + n + '.mp3'); a.volume = v; a.play().catch(() => { }) };
+// ---------- baixar ----------
+for (const a of document.querySelectorAll('.baixa')) { if (NO_AR) a.href = BASE + ARQ[a.dataset.a]; else a.onclick = e => { e.preventDefault(); $('baixar').scrollIntoView(); $('aviso').textContent = 'Os arquivos entram aqui assim que o site for para o ar.' } }
+if (/Android/i.test(navigator.userAgent)) { const [p, c] = $('bt-topo').children; p.classList.remove('x'); c.classList.add('x'); $('bt-topo').prepend(c) }
+// ---------- a lanterna do topo e a Noiva ----------
+const topo = $('topo'), facho = $('facho'), dica = $('dica'), F = ['c', 'e'].map(l => { const i = $(l === 'c' ? 'cla' : 'esc'); return [l, i, i.previousElementSibling] }), D = [dedo ? 'Arraste o dedo: ele é a sua lanterna.' : 'Mexa o mouse: ele é a sua lanterna.', 'Ela só anda quando você não está olhando.', 'Não tira a luz dela.', 'Agora não pisca.'];
+let q = 0, W = 0, H = 0, x = 0, y = 0, tx = 0, ty = 0, R = 260, mexeu = -1e9, fora = 0, ult = 0, vis = true, viva = false; dica.textContent = D[0];
+const mede = () => { W = topo.clientWidth; H = topo.clientHeight; R = Math.max(140, Math.min(360, Math.min(W, H) * .37)); facho.style.setProperty('--r', R + 'px') }, bonita = () => innerHeight > innerWidth, alvo = () => bonita() ? [W * .5, H * .36] : [W * .68, H * .48];
+const troca = n => { q = n; for (const [l, i, s] of F) { s.srcset = `f/${l}p${n}.webp`; i.src = `f/${l}${n}.webp` } dica.style.opacity = 0; setTimeout(() => { dica.textContent = D[n]; dica.style.opacity = 1 }, 420) };
+const pisca = (ms, f) => { topo.classList.add('apaga'); setTimeout(() => { f(); setTimeout(() => topo.classList.remove('apaga'), 90) }, ms) };
+const passo = t => { if (vis) requestAnimationFrame(passo); else viva = false; const dt = Math.min(.05, (t - ult) / 1000); ult = t; if (t - mexeu > 3200) { tx = W * (bonita() ? .5 + .42 * Math.sin(t * .00062) : .60 + .30 * Math.sin(t * .00055)); ty = H * (bonita() ? .34 : .46) + H * .12 * Math.sin(t * .0009) } x += (tx - x) * Math.min(1, dt * 9); y += (ty - y) * Math.min(1, dt * 9); facho.style.setProperty('--x', x + 'px'); facho.style.setProperty('--y', y + 'px'); const [mx, my] = alvo(), olha = Math.hypot((x - mx), (y - my) * .55) < R * (.72 + q * .1); fora = olha ? 0 : fora + dt; if (fora > (q ? 1.9 : 2.6)) { fora = 0; if (q < 3) pisca(130, () => troca(q + 1)); else pisca(900, () => troca(0)) } };
+const liga = () => { if (!viva && vis && !calmo) { viva = true; ult = performance.now(); requestAnimationFrame(passo) } }; mede(); [x, y] = [tx, ty] = alvo(); addEventListener('resize', mede); topo.addEventListener('pointermove', e => { if (!e.movementX && !e.movementY) return; const r = topo.getBoundingClientRect(); tx = e.clientX - r.left; ty = e.clientY - r.top; mexeu = performance.now() }); topo.addEventListener('pointerdown', e => { const r = topo.getBoundingClientRect(); tx = e.clientX - r.left; ty = e.clientY - r.top; mexeu = performance.now() });
+const io = new IntersectionObserver(([e]) => { vis = e.isIntersecting; liga() }); io.observe(topo); if (calmo) { dica.textContent = 'Ela só anda quando você não está olhando.'; const [a, b] = alvo(); facho.style.setProperty('--x', a + 'px'); facho.style.setProperty('--y', b + 'px') } addEventListener('load', () => { for (let i = 1; i < 4; i++) for (const l of ['c', 'e']) new Image().src = `f/${l}${bonita() ? 'p' : ''}${i}.webp` });
+// ---------- filas que andam de lado ----------
+for (const b of document.querySelectorAll('[data-fila]')) b.onclick = () => { const f = $(b.dataset.fila); f.scrollBy({ left: b.dataset.d * (f.firstElementChild.clientWidth + 18), behavior: calmo ? 'auto' : 'smooth' }) };
+$('narra').onclick = () => toca('n1'); for (const b of document.querySelectorAll('[data-som]')) b.onclick = () => { document.querySelectorAll('.mon.on').forEach(m => m.classList.remove('on')); const m = b.parentElement; m.classList.add('on'); toca(b.dataset.som, () => m.classList.remove('on')) };
+// ---------- fotos ----------
+const fotos = [...$('gal').children], ver = $('ver'); let vf = 0; const mostra = i => { vf = (i + fotos.length) % fotos.length; const f = fotos[vf]; $('ver-i').src = f.querySelector('img').src; $('ver-i').alt = f.querySelector('img').alt; $('ver-t').textContent = f.querySelector('span').textContent; if (!ver.open) ver.showModal() };
+fotos.forEach((f, i) => f.onclick = () => { if (f.id === 'fone' && !achou[1]) { f.classList.remove('tocando'); efeito('tira'); setTimeout(() => toca('fn' + cod[1]), 500); setTimeout(() => acha(1), 5400); mostra(i); $('ver-t').textContent = 'Alô? Não desliga. Eu vi ele fechar o cofre...'; return } mostra(i) }); ver.querySelector('.fecha').onclick = () => ver.close(); ver.querySelector('.ant').onclick = () => mostra(vf - 1); ver.querySelector('.prox').onclick = () => mostra(vf + 1); ver.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') mostra(vf - 1); if (e.key === 'ArrowRight') mostra(vf + 1) }); ver.addEventListener('click', e => { if (e.target === ver || e.target === ver.firstElementChild) ver.close() });
+// ---------- cofre: quatro números, um em cada canto da página ----------
+const cod = [0, 0, 0, 0].map(() => Math.random() * 10 | 0), achou = [0, 0, 0, 0], acha = i => { if (achou[i]) return; achou[i] = 1; const d = $('pistas').children[i]; d.classList.add('tem'); d.firstElementChild.textContent = cod[i] }; $('n0').textContent = cod[0]; $('n3').textContent = cod[3];
+let tp = 0; const leu = () => { clearTimeout(tp); tp = setTimeout(() => acha(0), 1200) }; const ip = new IntersectionObserver(([e]) => e.isIntersecting ? leu() : clearTimeout(tp), { threshold: .8 }); ip.observe($('papel'));
+const es = $('espelho'); let te = 0; const perto = () => { es.classList.add('on'); clearTimeout(te); te = setTimeout(() => acha(3), 2400) }, longe = () => { es.classList.remove('on'); clearTimeout(te) }; es.onpointerenter = es.onfocus = perto; es.onpointerleave = es.onblur = longe; if (dedo) { es.onpointerleave = null; es.onclick = perto }
+let dig = ''; const visor = $('visor'), pinta = () => { visor.textContent = dig.padEnd(4, '-') }, tecla = k => { if ($('caixa').classList.contains('aberto')) return; visor.classList.remove('erro'); if (k === 'C') { dig = ''; pinta(); return } if (k !== 'OK') { if (dig.length < 4) { dig += k; efeito('tecla', .5) } pinta(); if (dig.length < 4) return } if (dig === cod.join('')) { efeito('cofre'); $('caixa').classList.add('aberto'); $('dentro').inert = false; $('porta').inert = true } else if (dig.length === 4) { efeito('erro', .5); visor.classList.add('erro'); visor.textContent = 'ERRO'; dig = ''; setTimeout(() => { visor.classList.remove('erro'); pinta() }, 1100) } };
+$('tecs').innerHTML = [...'123456789', 'C', '0', 'OK'].map(k => `<button${k.length > 1 || k === 'C' ? ' class="lg"' : ''}${k === 'C' ? ' aria-label="Apagar"' : ''}>${k}</button>`).join(''); [...$('tecs').children].forEach(b => b.onclick = () => tecla(b.textContent));
+// ---------- computador das novidades ----------
+const M = [['Versão 10.2', ['O jogo se atualiza sozinho ao abrir, no PC e no celular.', 'Instalador novo para o PC.', 'Este site.']], ['Versão 10.1', ['Arrumada a tela preta de quem entrava na sala pelo celular.', 'Quem tem internet ruim não cai mais da sala à toa.']], ['Versão 10', ['Cofre com senha, telefone que toca, rádio, TV e computadores.', 'Espelhos que refletem de verdade. Às vezes, mais do que deviam.', 'Abertura contada em cada capítulo e final da história.', 'Missões do dia e a perua velha para se esconder.']], ['Versão 9', ['Gráficos refeitos: móveis, árvores, corpos e paredes.', 'Descer no poço, subir na caixa d’água.', 'Primeira versão para celular.']], ['Cofre', null]];
+const abre = i => { [...$('msgs').children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); const [t, L] = M[i], d = $('msg'); d.textContent = ''; const h = document.createElement('h3'); h.textContent = L ? t : 'DE: Celeste  PARA: Antenor'; d.append(h); if (L) { const u = document.createElement('ul'); for (const s of L) { const l = document.createElement('li'); l.textContent = s; u.append(l) } d.append(u) } else { const p = document.createElement('p'); p.textContent = `O terceiro número é ${cod[2]}. Apague este recado depois de ler.`; d.append(p); acha(2) } };
+$('msgs').innerHTML = M.map(([t]) => `<button>> ${t}</button>`).join(''); [...$('msgs').children].forEach((b, i) => b.onclick = () => { abre(i); efeito('tecla', .4) }); abre(0);
+}
+</script>
+</body>
+</html>
