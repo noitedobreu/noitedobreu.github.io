@@ -1,0 +1,47 @@
+// O cartão de boas-vindas, feito ponto por ponto: abre PNG, encaixa a foto da pessoa, escreve o nome e fecha o PNG.
+'use strict';
+const z = require('zlib'), fs = require('fs'), path = require('path');
+const ASS = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+function abre(b, cinza) {
+  if (!b.subarray(0, 8).equals(ASS)) throw new Error('não é PNG'); let i = 8, w, h, bd, ct, pal, tr; const dat = [];
+  while (i < b.length) { const n = b.readUInt32BE(i), t = b.toString('latin1', i + 4, i + 8), d = b.subarray(i + 8, i + 8 + n); i += 12 + n; if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bd = d[8]; ct = d[9]; if (d[12]) throw new Error('PNG entrelaçado'); if (w * h > 4e6) throw new Error('PNG grande demais') } else if (t === 'PLTE') pal = d; else if (t === 'tRNS') tr = d; else if (t === 'IDAT') dat.push(d); else if (t === 'IEND') break }
+  const can = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct], bp = can * bd, lin = Math.ceil(w * bp / 8), pula = Math.max(1, bp >> 3), cru = z.inflateSync(dat.length > 1 ? Buffer.concat(dat) : dat[0], { maxOutputLength: (lin + 1) * h + 64 }), px = new Uint8Array(w * h * (cinza ? 1 : 4)); let ant = new Uint8Array(lin);
+  for (let y = 0; y < h; y++) {
+    const f = cru[y * (lin + 1)], l = cru.subarray(y * (lin + 1) + 1, (y + 1) * (lin + 1));
+    if (f === 1) for (let x = pula; x < lin; x++) l[x] += l[x - pula]; else if (f === 2) for (let x = 0; x < lin; x++) l[x] += ant[x]; else if (f === 3) for (let x = 0; x < lin; x++) l[x] += (x >= pula ? l[x - pula] : 0) + ant[x] >> 1;
+    else if (f === 4) for (let x = 0; x < lin; x++) { const a = x >= pula ? l[x - pula] : 0, c = x >= pula ? ant[x - pula] : 0, e = ant[x], p = a + e - c, pa = Math.abs(p - a), pb = Math.abs(p - e), pc = Math.abs(p - c); l[x] += pa <= pb && pa <= pc ? a : pb <= pc ? e : c }
+    if (cinza) { px.set(l, y * w); ant = l; continue }
+    for (let x = 0, o = y * w * 4; x < w; x++, o += 4) {
+      let v; if (bd === 8) v = x * can; else if (bd === 16) v = x * can * 2; const k = bd === 16 ? 2 : 1, q = bd < 8 ? l[x * bd >> 3] >> 8 - bd - (x * bd & 7) & (1 << bd) - 1 : l[v];
+      if (ct === 3) { px[o] = pal[q * 3]; px[o + 1] = pal[q * 3 + 1]; px[o + 2] = pal[q * 3 + 2]; px[o + 3] = tr && q < tr.length ? tr[q] : 255 } else if (ct === 0) { px[o] = px[o + 1] = px[o + 2] = bd < 8 ? q * 255 / ((1 << bd) - 1) : q; px[o + 3] = 255 } else if (ct === 4) { px[o] = px[o + 1] = px[o + 2] = l[v]; px[o + 3] = l[v + k] } else { px[o] = l[v]; px[o + 1] = l[v + k]; px[o + 2] = l[v + 2 * k]; px[o + 3] = ct === 6 ? l[v + 3 * k] : 255 }
+    } ant = l
+  } return { w, h, px }
+}
+const peca = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); b.writeUInt32BE(z.crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b };
+function fecha({ w, h, px }) {
+  const l = w * 3, cru = Buffer.alloc((l + 1) * h); for (let y = 0; y < h; y++) { let o = y * (l + 1); cru[o++] = 4; for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { const i = (y * w + x) * 4 + c, a = x ? px[i - 4] : 0, e = y ? px[i - w * 4] : 0, d = x && y ? px[i - w * 4 - 4] : 0, p = a + e - d, pa = Math.abs(p - a), pb = Math.abs(p - e), pc = Math.abs(p - d); cru[o++] = px[i] - (pa <= pb && pa <= pc ? a : pb <= pc ? e : d) } }
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; return Buffer.concat([ASS, peca('IHDR', ih), peca('IDAT', z.deflateSync(cru, { level: 6 })), peca('IEND', Buffer.alloc(0))])
+}
+const le = n => fs.readFileSync(path.join(__dirname, 'd', n)); let LT, folhas = {};
+const letras = q => { LT ??= JSON.parse(le('letras.json').toString()); if (!folhas[q]) { const a = abre(le(`l_${q}.png`), true); folhas[q] = { w: a.w, h: a.h, g: a.px } } return { m: LT[q], f: folhas[q] } };
+// nome enfeitado vira letra comum: "𝕽𝖊𝖎" -> "Rei"
+const limpo = (s, m) => [...String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, x => x).normalize('NFC')].map(c => m.c[c] ? c : ' ').join('').replace(/\s+/g, ' ').trim();
+const largura = (t, m) => [...t].reduce((s, c) => s + m.c[c][3], 0);
+function escreve(im, texto, { x, y, max, q = 'nome', cor, sombra = .8 }) {
+  const { m, f } = letras(q); let t = texto; while (largura(t, m) > max * 1.9 && t.length > 4) t = t.slice(0, -2).trimEnd() + '.'; const k = Math.min(1, max / Math.max(1, largura(t, m))), by = y + (1 - k) * m.base;
+  const passa = (dx, dy, pinta) => { let cx = x + dx; for (const c of t) { const [gx, gy, gw, av, of] = m.c[c], x0 = Math.floor(cx - of * k), x1 = Math.ceil(cx + (gw - of) * k), y1 = Math.ceil(by + dy + m.h * k); for (let py = Math.floor(by + dy); py < y1; py++) for (let q2 = x0; q2 < x1; q2++) { const sx = (q2 + .5 - cx) / k + of - .5, sy = (py + .5 - by - dy) / k - .5, ix = Math.floor(sx), iy = Math.floor(sy), ax = sx - ix, ay = sy - iy, v = (a, b) => a < 0 || b < 0 || a >= gw || b >= m.h ? 0 : f.g[(gy + b) * f.w + gx + a] || 0; const al = (v(ix, iy) * (1 - ax) + v(ix + 1, iy) * ax) * (1 - ay) + (v(ix, iy + 1) * (1 - ax) + v(ix + 1, iy + 1) * ax) * ay; if (al > 1 && q2 >= 0 && py >= 0 && q2 < im.w && py < im.h) pinta((py * im.w + q2) * 4, al / 255, (py - by - dy) / (m.h * k)) } cx += av * k } return cx };
+  if (sombra) for (const [dx, dy, a] of [[0, 3, .55], [1, 5, .3], [-1, 5, .3]]) passa(dx, dy, (o, al) => { const g = 1 - al * a * sombra; im.px[o] *= g; im.px[o + 1] *= g; im.px[o + 2] *= g });
+  return passa(0, 0, (o, al, v) => { const c = cor(v); for (let i = 0; i < 3; i++) im.px[o + i] += (c[i] - im.px[o + i]) * al })
+}
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), COBRE = v => v < .5 ? mix([255, 240, 205], [243, 181, 100], Math.max(0, (v - .15) / .35)) : mix([243, 181, 100], [176, 96, 46], Math.min(1, (v - .5) / .4));
+function cartao({ foto, nome, usuario, numero, fundo = 0 }) {
+  const im = abre(le(`k${fundo % 3}.png`)), CX = 170, CY = 170, R = 101; let av = null; try { if (foto) av = abre(foto) } catch { }
+  if (av) for (let y = CY - R - 1; y <= CY + R + 1; y++) for (let x = CX - R - 1; x <= CX + R + 1; x++) {
+    const dx = x + .5 - CX, dy = y + .5 - CY, d = Math.hypot(dx, dy), a = Math.min(1, Math.max(0, R - d + .5)); if (!a) continue; const lado = Math.min(av.w, av.h), sx = (dx / R / 2 + .5) * lado - .5 + (av.w - lado) / 2, sy = (dy / R / 2 + .5) * lado - .5 + (av.h - lado) / 2, ix = Math.floor(sx), iy = Math.floor(sy), ax = sx - ix, ay = sy - iy, o = (y * im.w + x) * 4;
+    const g = (a2, b2, c) => av.px[(Math.min(av.h - 1, Math.max(0, b2)) * av.w + Math.min(av.w - 1, Math.max(0, a2))) * 4 + c], v = c => (g(ix, iy, c) * (1 - ax) + g(ix + 1, iy, c) * ax) * (1 - ay) + (g(ix, iy + 1, c) * (1 - ax) + g(ix + 1, iy + 1, c) * ax) * ay, op = v(3) / 255 * a, luz = 1.04 - .42 * (d / R) ** 3; // luz de lanterna: quente no meio, escura na beirada
+    [1.03, .95, .84].forEach((q, c) => { im.px[o + c] += (Math.min(255, v(c) * q * luz) - im.px[o + c]) * op })
+  }
+  const { m } = letras('nome'), n = [nome, usuario].map(s => limpo(s, m)).find(s => s.replace(/[^\p{L}\p{N}]/gu, '').length > 1) || 'Alguém'; escreve(im, n, { x: 328, y: 112, max: 400, cor: COBRE });
+  if (numero) escreve(im, `alma nº ${numero}`, { x: 330, y: 214, max: 300, q: 'mini', cor: () => [214, 190, 150] }); return fecha(im)
+}
+module.exports = { cartao, abre, fecha, esquece: () => { LT = null; folhas = {} } };

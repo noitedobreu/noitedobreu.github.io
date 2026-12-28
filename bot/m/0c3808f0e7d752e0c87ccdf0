@@ -1,0 +1,248 @@
+// O bot da Noite do Breu: arruma o servidor, recebe quem chega, anota o que acontece e atende pelos botões.
+'use strict';
+const { Disc, Casa, P, S } = require('./disc.js'), L = require('./plano.js'), I = require('./imagem.js'), Painel = require('./painel.js'), { pega } = require('./rede.js'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { chave, COR, SITE, txt, risco, caixa, fila, foto, mini, sec, bt, lk, CINZA, VERDE, VERMELHO } = L;
+const V2 = 1 << 15, SO_ELE = 1 << 6, QUIETO = 1 << 12, PLANO = 1;
+const NAO = P.Escrever | P.EscreverTopico | P.TopicoPublico | P.TopicoFechado, EU = P.Ver | P.Escrever | P.EscreverTopico | P.Links | P.Arquivos | P.Historico | P.TopicoPublico | P.Topicos | P.Mensagens;
+const PODERES = EU | P.TopicoFechado | P.Fixar | P.Reagir | P.EmojiFora | P.Canais | P.Cargos | P.Servidor | P.Conectar | P.Auditoria | P.CriaEmoji, PERIGO = P.Adm | P.Servidor | P.Cargos | P.Canais | P.Expulsar | P.Banir | P.Castigo | P.Mensagens | P.Webhooks | P.Auditoria | P.Topicos | P.Apelidos | P.Mover | P.Mudo;
+const CONVIDA = `https://discord.com/oauth2/authorize?client_id=${L.APP}&scope=bot%20applications.commands&permissions=${PODERES}&guild_id=${L.SERVIDOR}`;
+const INT = { base: 1 | 1 << 2 | 1 << 7 | 1 << 9, membros: 1 << 1, texto: 1 << 15 };
+const um = a => a[crypto.randomInt(a.length)], curto = (s, n) => (s = String(s ?? '')).length > n ? s.slice(0, n - 1).trimEnd() + '…' : s, esc = s => String(s ?? '').replace(/([\\*_`~|<>#\[\]()])/g, '\\$1'), seg = t => Math.floor(t / 1000), quando = (t, f = 'R') => `<t:${seg(t)}:${f}>`, nasceu = id => Number(BigInt(id) >> 22n) + 1420070400000;
+const nomeDe = u => u?.global_name || u?.username || 'alguém';
+
+class Bot {
+  constructor({ token, api, cdn = 'https://cdn.discordapp.com', diz = console.log, versao = `${SITE}/atual/pc.json`, miolo = '' }) {
+    this.diz = diz; this.cdn = cdn; this.urlVersao = versao; this.miolo = miolo; this.disc = new Disc({ token, api, diz }); this.pede = (M, r, o) => this.disc.pede(M, r, o); this.d = this.novo(); this.anel = new Map(); this.ras = new Map(); this.freio = new Map(); this.tempos = []; this.emo = {}; this.cg = {}; this.ch = {}; this.nasci = Date.now();
+    this.em = { b: n => this.emo[n] ? { id: this.emo[n], name: n } : { name: L.EMOJIS[n] }, t: n => this.emo[n] ? `<:${n}:${this.emo[n]}>` : L.EMOJIS[n] }; this.adm = Painel(this);
+  }
+  escapa(s) { return esc(s) }
+  novo() { return { cfg: { entrada: { on: 1, canal: '', foto: 1, texto: '', cargo: '', saida: 0 }, logs: { on: 1, canal: '', o: ['gente', 'mensagem', 'voz', 'equipe'] }, suporte: { on: 1, cargo: '' }, protege: { spam: 1, marca: 1, convite: 1, palavra: 0 }, cargos: [] }, paineis: {}, salas: {}, tk: {}, st: {}, meus: [], livres: [], emo: {}, n: 0, nt: 0, plano: 0 } }
+
+  // ---------- ligar ----------
+  async liga() {
+    const humor = this.humor(), tenta = [[INT.base | INT.membros | INT.texto, ''], [INT.base | INT.membros, 'texto'], [INT.base | INT.texto, 'membros'], [INT.base, 'texto e membros']]; this._casa = new Promise(ok => this._achou = ok);
+    for (const [intents, falta] of tenta) try { await this.disc.liga({ intents, presenca: humor, trata: (t, d) => this.trata(t, d) }); this.falta = falta; break } catch (e) { if (e.code === 4004 || e.status === 401) throw Object.assign(new Error('A senha do bot (token) não serve. Gere outra na página do bot e coloque de novo.'), { token: true }); if (e.code !== 4014 || intents === INT.base) throw e }
+    if (this.falta) this.diz(`Falta ligar na página do bot: ${this.falta.includes('membros') ? '"Intenção dos membros do servidor" (boas-vindas e logs de quem entra)' : ''}${this.falta === 'texto e membros' ? ' e ' : ''}${this.falta.includes('texto') ? '"Intenção de conteúdo da mensagem" (logs de mensagem apagada)' : ''}.`);
+    this.disc.caiu = e => this.diz('O Discord desligou o bot: ' + e.message); await Promise.race([this._casa, S(9000)]); if (!this.casa) this.diz('O bot ligou, mas ainda não está no servidor: ' + CONVIDA); else await this.entrou();
+  }
+  humor() { const [name, type] = um([['Noite do Breu', 0], ['quem apagou a luz', 3], ['passos no corredor', 2], ['o portão fechar', 3], ['a caixinha do Guizo', 2]]); return { since: null, afk: false, status: 'online', activities: [{ name, type }] } }
+  async desliga() { this.fim = true; for (const t of this.tempos) clearInterval(t); this.tempos = []; clearTimeout(this._tg); await this.salva().catch(() => { }); this.disc.desliga() }
+  trata(t, d) {
+    if (t === 'GUILD_CREATE') { if (d.id !== L.SERVIDOR) return; this.casa = new Casa(d, this.disc.eu.id); this.vz = new Map((d.voice_states || []).map(v => [v.user_id, v.channel_id])); this._achou?.(); if (this.jaTentei && !this.pronto) this.entrou().catch(e => this.diz(e.message)); return }
+    if (!this.casa || t === 'READY' || t === 'RESUMED' || d?.guild_id && d.guild_id !== L.SERVIDOR) return; const antes = t.startsWith('CHANNEL_') || t.startsWith('GUILD_ROLE_'); this.casa.avisa(t, d); if (antes && this.pronto) this.acha();
+    const f = this['em_' + t]; if (f) Promise.resolve().then(() => f.call(this, d)).catch(e => this.diz(`${t}: ${e.message}`));
+  }
+  async entrou() {
+    this.jaTentei = true; if (this.pronto || this.entrando) return; this.entrando = true; try {
+      this.acha(); await this.abreDados().catch(e => this.diz('Não consegui ler a memória: ' + e.message)); await this.pede('PUT', `/applications/${L.APP}/guilds/${this.casa.id}/commands`, { corpo: COMANDOS }); await this.emojis().catch(e => this.diz('Emojis: ' + e.message));
+      this.pronto = true; this.diz(`Ligado no servidor ${this.casa.nome}, com ${this.casa.gente} pessoas.`); if (this.d.plano !== PLANO) await this.arruma().catch(e => this.diz(e.message)); await this.versao().catch(e => this.diz('Versão: ' + e.message)); await this.confere().catch(() => { });
+      const cada = (s, f) => { const t = setInterval(() => Promise.resolve().then(f).catch(e => this.diz(e.message)), s * 1000); this.tempos.push(t) }; cada(600, () => this.disc.humor(this.humor())); cada(300, () => this.versao()); cada(20, () => this.relogio())
+    } finally { this.entrando = false }
+  }
+
+  // ---------- memória: fica guardada em um canal só do bot, então não se perde se trocar de hospedagem ----------
+  async abreDados() {
+    const c = this.ch.dados; if (!c || !this.casa.posso(c, P.Ver | P.Historico)) return; const l = await this.pede('GET', `/channels/${c.id}/messages?limit=30`), m = l.find(m => m.author.id === this.disc.eu.id && m.attachments?.some(a => a.filename === 'dados.json')); if (!m) return; this.mdados = m.id; const j = JSON.parse((await pega(m.attachments.find(a => a.filename === 'dados.json').url)).toString()), n = this.novo();
+    this.d = { ...n, ...j, cfg: Object.fromEntries(Object.entries(n.cfg).map(([k, v]) => [k, Array.isArray(v) ? j.cfg?.[k] || v : { ...v, ...j.cfg?.[k] }])) }
+  }
+  guarda() { this.sujo = true; if (this.fim) return; clearTimeout(this._tg); this._tg = setTimeout(() => this.salva().catch(e => { this.diz('Não consegui guardar a memória: ' + e.message); this.sujo = true }), 1500) }
+  async salva() {
+    const c = this.ch.dados; if (!this.sujo || !c || !this.casa.posso(c, P.Ver | P.Escrever | P.Arquivos)) return; this.sujo = false; const o = { corpo: { content: 'Memória do bot. Não apague.', attachments: [{ id: 0, filename: 'dados.json' }] }, arqs: [{ nome: 'dados.json', tipo: 'application/json', dados: Buffer.from(JSON.stringify(this.d)) }] };
+    if (this.mdados) try { return await this.pede('PATCH', `/channels/${c.id}/messages/${this.mdados}`, o) } catch (e) { if (e.code !== 10008) throw e } this.mdados = (await this.pede('POST', `/channels/${c.id}/messages`, o)).id
+  }
+
+  // ---------- quem é quem no servidor, procurando pelo nome sem enfeite ----------
+  acha() { const c = this.casa, cs = [...c.canais.values()], rs = [...c.cargos.values()]; this.cg = {}; this.ch = {}; for (const x of L.CARGOS) this.cg[x.k] = rs.find(r => !r.managed && r.id !== c.id && chave(r.name) === chave(x.nome)); for (const s of L.CANAIS) { this.ch['cat:' + s.k] = cs.find(x => x.type === 4 && chave(x.name) === chave(s.nome)); for (const x of s.c) this.ch[x.k] = x.fixo && c.canais.get(x.fixo) || cs.find(y => y.type === L.tipo(x) && chave(y.name) === chave(x.nome)) } }
+  ehAdm(i) { const m = i.member, p = BigInt(m.permissions || 0); return m.user.id === this.casa.dono || !!(p & (P.Adm | P.Servidor)) || !!this.cg.dono && m.roles.includes(this.cg.dono.id) }
+  ehEquipe(i) { return this.ehAdm(i) || !!this.cg.vigia && i.member.roles.includes(this.cg.vigia.id) }
+  podeDar(r) { return !!r && !r.managed && r.id !== this.casa.id && r.position < this.casa.topo && !(BigInt(r.permissions) & PERIGO) }
+
+  // ---------- mandar mensagem ----------
+  manda(canal, components, { arqs, marca, quieto } = {}) { return this.pede('POST', `/channels/${canal}/messages`, { corpo: { flags: V2 | (quieto ? QUIETO : 0), components, allowed_mentions: marca || { parse: [] } }, arqs }) }
+  troca(canal, msg, components, arqs) { return this.pede('PATCH', `/channels/${canal}/messages/${msg}`, { corpo: { flags: V2, components, allowed_mentions: { parse: [] } }, arqs }) }
+  resp(i, type, data, arqs) { i.foi = true; return this.pede('POST', `/interactions/${i.id}/${i.token}/callback`, { ja: true, corpo: { type, ...(data ? { data } : {}) }, arqs }) }
+  // fala só com quem apertou
+  fala(i, o, arqs) { const components = typeof o === 'string' ? [caixa(COR.cobre, txt(o))] : [o].flat(), data = { flags: V2 | SO_ELE, components, allowed_mentions: { parse: [] } }; return i.foi ? this.pede('POST', `/webhooks/${L.APP}/${i.token}`, { ja: true, corpo: data, arqs }) : this.resp(i, 4, data, arqs) }
+  pagina(i, ...components) { return this.resp(i, 7, { flags: V2, components: components.flat(), allowed_mentions: { parse: [] } }) }
+  espera(i) { return this.resp(i, 5, { flags: SO_ELE }) }
+  termina(i, o, arqs) { return this.pede('PATCH', `/webhooks/${L.APP}/${i.token}/messages/@original`, { ja: true, corpo: { flags: V2, components: typeof o === 'string' ? [caixa(COR.cobre, txt(o))] : [o].flat(), allowed_mentions: { parse: [] } }, arqs }) }
+  baixa(url, max = 9e6) { return pega(url, max, 20000) }
+
+  // ---------- emojis ----------
+  async emojis() {
+    const dir = path.join(__dirname, 'd', 'emoji'), arqs = fs.readdirSync(dir).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)), tem = new Map(((await this.pede('GET', `/applications/${L.APP}/emojis`)).items || []).map(e => [e.name, e.id])); let n = 0; for (const a of arqs) if (tem.has(a)) this.emo[a] = tem.get(a);
+    for (const a of arqs) { const b = fs.readFileSync(path.join(dir, a + '.png')), h = crypto.createHash('sha1').update(b).digest('hex').slice(0, 10); if (this.emo[a] && (!this.d.emo[a] || this.d.emo[a] === h)) { this.d.emo[a] = h; continue } if (this.emo[a]) { await this.pede('DELETE', `/applications/${L.APP}/emojis/${this.emo[a]}`); delete this.emo[a] } this.emo[a] = (await this.pede('POST', `/applications/${L.APP}/emojis`, { corpo: { name: a, image: 'data:image/png;base64,' + b.toString('base64') } })).id; this.d.emo[a] = h; n++ } if (n) { this.diz(`Emojis prontos: ${n} novos.`); this.guarda() }
+  }
+  async emojisServidor() {
+    if (!(this.casa.geral() & (P.CriaEmoji | 1n << 30n))) return 0; const l = await this.pede('GET', `/guilds/${this.casa.id}/emojis`), tem = new Set(l.map(e => e.name)); let n = 0, vaga = 50 - l.filter(e => !e.animated && !e.managed).length; for (const a of L.DO_SERVIDOR) if (!tem.has('breu_' + a) && vaga-- > 0) { await this.pede('POST', `/guilds/${this.casa.id}/emojis`, { corpo: { name: 'breu_' + a, image: 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'd', 'emoji', a + '.png')).toString('base64'), roles: [] } }); n++ } return n
+  }
+
+  // ---------- arrumar o servidor ----------
+  async libera(c, id, type, allow = 0n, deny = 0n) { const o = c.permission_overwrites.find(x => x.id === id), a = BigInt(o?.allow || 0), d = BigInt(o?.deny || 0), na = (a | allow) & ~deny, nd = (d | deny) & ~allow; if (na === a && nd === d) return false; const n = { id, type, allow: String(na), deny: String(nd) }; await this.pede('PUT', `/channels/${c.id}/permissions/${id}`, { corpo: { type, allow: n.allow, deny: n.deny } }); if (o) Object.assign(o, n); else c.permission_overwrites.push(n); return true }
+  // o bot vem primeiro: se fechar o canal antes, ele mesmo fica do lado de fora
+  regra(s, c = {}) { const so = c.so || s.so, trava = c.trava || s.trava, l = []; if (so || trava) l.push([this.disc.eu.id, 1, EU, 0n]); if (so) l.push([this.casa.id, 0, 0n, P.Ver], ...so.filter(k => this.cg[k]).map(k => [this.cg[k].id, 0, P.Ver, trava && k === 'beta' ? NAO : 0n])); else if (trava) l.push([this.casa.id, 0, 0n, NAO]); return l }
+  async arruma() {
+    const c = this.casa, feito = [], diz = t => { feito.push(t); this.diz(t) }; let ruins = 0; if (this.arrumando) throw new Error('Já estou arrumando.'); this.arrumando = true; try {
+      const tenta = async (oque, f) => { try { return await f() } catch (e) { ruins++; diz(`${oque}: ${e.code === 50001 || e.code === 50013 ? 'o Discord não me deixou mexer aqui' : e.message}.`) } };
+      c.poeCargos(await this.pede('GET', `/guilds/${c.id}/roles`)); c.poeCanais(await this.pede('GET', `/guilds/${c.id}/channels`)); this.acha(); const g = c.geral(), falta = [[P.Cargos, 'Gerenciar cargos'], [P.Canais, 'Gerenciar canais'], [P.Servidor, 'Gerenciar servidor']].filter(([p]) => !(g & p)); if (falta.length) throw new Error('Falta permissão para o bot: ' + falta.map(x => x[1]).join(', ') + '.');
+      for (const x of L.CARGOS) if (!this.cg[x.k]) await tenta('Cargo ' + x.nome, async () => { const r = await this.pede('POST', `/guilds/${c.id}/roles`, { corpo: { name: x.nome, colors: { primary_color: x.cor }, hoist: !!x.separado, permissions: String((x.pode || 0n) & g) } }); c.avisa('GUILD_ROLE_CREATE', { role: r }); this.cg[x.k] = c.cargos.get(r.id); diz('Cargo criado: ' + x.nome) });
+      const vejo = x => c.posso(x, P.Ver), corpo = l => l.map(([id, type, a, d]) => ({ id, type, allow: String(a), deny: String(d) }));
+      for (const s of L.CANAIS) {
+        let cat = this.ch['cat:' + s.k]; const rs = this.regra(s);
+        if (!cat) { const n = await tenta('Grupo ' + s.nome, () => this.pede('POST', `/guilds/${c.id}/channels`, { corpo: { name: s.nome, type: 4, permission_overwrites: corpo(rs) } })); if (!n) continue; c.avisa('CHANNEL_CREATE', n); cat = c.canais.get(n.id); diz('Grupo criado: ' + s.nome) }
+        else if (!vejo(cat)) { ruins++; diz(`Não enxergo o grupo ${s.nome}. Clique nele com o botão direito, Editar categoria, Permissões, e adicione o ${nomeDe(this.disc.eu)}.`); continue }
+        else for (const r of rs) await tenta('Permissões de ' + s.nome, () => this.libera(cat, ...r));
+        for (const x of s.c) await tenta(x.nome, async () => {
+          const y = this.ch[x.k], rx = this.regra(s, x); if (!y) { const n = await this.pede('POST', `/guilds/${c.id}/channels`, { corpo: { name: x.nome, type: L.tipo(x), parent_id: cat.id, permission_overwrites: corpo(rx), ...(x.assunto ? { topic: x.assunto } : {}), ...(x.voz ? { user_limit: x.voz } : {}), ...(x.forum ? { available_tags: x.forum.map(name => ({ name })) } : {}) } }); c.avisa('CHANNEL_CREATE', n); diz('Canal criado: ' + x.nome); return }
+          for (const r of rx) await this.libera(y, ...r); const m = {}; if (y.parent_id !== cat.id) m.parent_id = cat.id; if (x.fixo && y.name !== x.nome) m.name = x.nome; if (x.assunto && y.topic !== x.assunto) m.topic = x.assunto; if (x.voz && !y.user_limit) m.user_limit = x.voz; if (x.forum && !y.available_tags?.length) m.available_tags = x.forum.map(name => ({ name })); if (Object.keys(m).length) { c.avisa('CHANNEL_UPDATE', await this.pede('PATCH', `/channels/${y.id}`, { corpo: m })); diz('Canal arrumado: ' + x.nome) }
+        })
+      }
+      this.acha(); await tenta('Ordem dos canais', async () => { let n = 0; const lista = f => f.filter(x => x && vejo(x)).map(x => ({ id: x.id, position: n++ })), cats = lista(L.CANAIS.map(s => this.ch['cat:' + s.k])), cs = lista(L.CANAIS.flatMap(s => s.c.map(x => this.ch[x.k]))), torto = [...cats, ...cs].some((x, i, a) => i && i !== cats.length && c.canais.get(x.id).position <= c.canais.get(a[i - 1].id).position); if (!torto) return; await this.pede('PATCH', `/guilds/${c.id}/channels`, { corpo: cats }); await this.pede('PATCH', `/guilds/${c.id}/channels`, { corpo: cs }); for (const x of [...cats, ...cs]) c.canais.get(x.id).position = x.position; diz('Canais na ordem.') });
+      for (const [k, p] of Object.entries(L.PAINEIS)) if (!p.solto && this.ch[p.canal]) await tenta('Painel ' + p.nome, async () => { if (await this.atualizaPainel(k, this.ch[p.canal].id)) return; await this.poePainel(k, this.ch[p.canal].id); diz(`Painel no ar: ${p.nome}`) });
+      for (const k of Object.keys(this.d.cfg.protege)) await tenta('Proteção', () => this.regraAuto(k, !!this.d.cfg.protege[k])); await tenta('Emojis do servidor', async () => { const n = await this.emojisServidor(); if (n) diz(`Emojis no servidor: ${n}`) });
+      if (!c.icone) await tenta('Foto do servidor', async () => { await this.pede('PATCH', `/guilds/${c.id}`, { corpo: { icon: 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'd', 'icone.png')).toString('base64') } }); diz('Foto do servidor trocada.') }); if (!this.d.cara) await tenta('Foto do bot', async () => { await this.pede('PATCH', '/users/@me', { corpo: { avatar: 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, 'd', 'icone.png')).toString('base64') } }); this.d.cara = 1; diz('Foto do bot trocada.') });
+      if (!(this.falta || '').includes('membros')) await this.pede('PATCH', `/guilds/${c.id}`, { corpo: { system_channel_flags: 1 } }).catch(() => { });
+      const alto = ['beta', 'vivo', 'live', 'bug'].some(k => this.cg[k]?.position >= c.topo); if (alto) { ruins++; diz('Em Configurações do servidor, Cargos, arraste o cargo do bot para cima do Beta Tester. Sem isso eu não consigo dar cargo.') } this.d.plano = PLANO; this.guarda(); diz(ruins ? 'Terminei, mas ficou coisa para trás. Olhe os avisos aqui em cima.' : 'Servidor arrumado.'); return { feito, ruins }
+    } finally { this.arrumando = false }
+  }
+  // proteção: o próprio Discord segura a mensagem, mesmo com o bot desligado
+  async regraAuto(k, on) {
+    const R = { spam: [3, 'Breu: spam', null, 'Isso parece spam, então não entrou.'], marca: [5, 'Breu: marcar gente demais', { mention_total_limit: 6, mention_raid_protection_enabled: true }, 'Marque menos gente de uma vez.'], palavra: [4, 'Breu: palavrão pesado', { presets: [1, 2, 3] }, 'Essa palavra não entra aqui.'], convite: [1, 'Breu: convite de outro servidor', { keyword_filter: ['*discord.gg/*', '*discord.com/invite/*', '*discordapp.com/invite/*'], allow_list: [`*discord.gg/${L.CONVITE}*`] }, 'Aqui não dá para mandar convite de outro servidor.'] }[k], url = `/guilds/${this.casa.id}/auto-moderation/rules`, tem = (await this.pede('GET', url)).find(r => r.name === R[1] || R[0] !== 1 && r.trigger_type === R[0]);
+    if (tem) { if (tem.enabled !== on) await this.pede('PATCH', `${url}/${tem.id}`, { corpo: { enabled: on } }); return } if (!on) return; const eq = this.ch.logs || this.ch.equipe; await this.pede('POST', url, { corpo: { name: R[1], event_type: 1, trigger_type: R[0], ...(R[2] ? { trigger_metadata: R[2] } : {}), enabled: true, actions: [{ type: 1, metadata: { custom_message: R[3] } }, ...(eq ? [{ type: 2, metadata: { channel_id: eq.id } }] : [])], exempt_roles: [this.cg.dono, this.cg.vigia].filter(Boolean).map(r => r.id) } })
+  }
+
+  // ---------- painéis ----------
+  monta(k) { const L2 = L.PAINEIS[k]; return L2.monta({ em: this.em, v: this.v, ch: x => this.ch[x] ? `<#${this.ch[x].id}>` : '**' + x + '**', cg: x => this.cg[x] ? `<@&${this.cg[x].id}>` : '', livres: this.d.cfg.cargos.map(i => this.casa.cargos.get(i)).filter(r => this.podeDar(r)) }) }
+  async abrePorta(c) { if (this.casa.posso(c, P.Ver | P.Escrever)) return true; if (!this.casa.posso(c, P.Ver | P.Cargos)) return false; await this.libera(c, this.disc.eu.id, 1, EU); return this.casa.posso(c, P.Ver | P.Escrever) }
+  async poePainel(k, canal) {
+    const c = this.casa.canais.get(canal); if (!c) throw new Error('Esse canal sumiu'); if (!await this.abrePorta(c)) throw Object.assign(new Error('sem acesso'), { code: 50013 }); if (k === 'novidades' && !this.v) await this.pegaVersao(); const l = this.d.paineis[k] ??= [], velho = l.find(x => x.c === canal), m = await this.manda(canal, this.monta(k)); if (velho) await this.pede('DELETE', `/channels/${canal}/messages/${velho.m}`).catch(() => { }); this.d.paineis[k] = [...l.filter(x => x.c !== canal), { c: canal, m: m.id }].slice(-6); this.guarda(); return m
+  }
+  async atualizaPainel(k, canal) { let foi = false; for (const x of [...this.d.paineis[k] || []]) if (!canal || x.c === canal) try { await this.troca(x.c, x.m, this.monta(k)); foi = true } catch (e) { if (e.code === 10008 || e.code === 10003 || e.code === 50001) { this.d.paineis[k] = this.d.paineis[k].filter(y => y !== x); this.guarda() } else throw e } return foi }
+
+  // ---------- novidades do jogo ----------
+  async pegaVersao() { return this.v = JSON.parse(JSON.parse((await pega(this.urlVersao + '?t=' + Date.now(), 2e6, 15000)).toString()).m) }
+  async versao() { const m = await this.pegaVersao(); if (!(m.n > (this.d.n || 0))) return; const c = this.ch.novidades; if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; await this.manda(c.id, this.monta('novidades')); this.d.n = m.n; this.guarda(); this.diz(`Avisei da versão ${m.v}.`) }
+
+  // ---------- quem chega e quem sai ----------
+  fotoDe(u, t = 256) { return u.avatar ? `${this.cdn}/avatars/${u.id}/${u.avatar}.png?size=${t}` : `${this.cdn}/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png` }
+  async cartao(u, comFoto = true) {
+    const e = this.d.cfg.entrada, frase = (e.texto || um(L.CHEGADA)).replaceAll('{pessoa}', `<@${u.id}>`).replaceAll('{nome}', esc(nomeDe(u))).replaceAll('{servidor}', esc(this.casa.nome)).replaceAll('{numero}', this.casa.gente); let arqs; if (e.foto && comFoto) try { const b = await this.baixa(this.fotoDe(u), 3e6).catch(() => null); arqs = [{ nome: 'chegou.png', tipo: 'image/png', dados: I.cartao({ foto: b, nome: nomeDe(u), usuario: u.username, numero: this.casa.gente, fundo: crypto.randomInt(3) }) }]; I.esquece() } catch (x) { this.diz('Cartão: ' + x.message) }
+    return [[caixa(COR.luz, arqs ? foto('attachment://chegou.png') : null, txt(frase), fila(lk('Baixar o jogo', SITE + '/#baixar', this.em.b('baixar')), this.ch.regras ? lk('Ler as regras', `https://discord.com/channels/${this.casa.id}/${this.ch.regras.id}`, this.em.b('papel')) : null))], arqs]
+  }
+  async em_GUILD_MEMBER_ADD(d) {
+    const u = d.user, e = this.d.cfg.entrada, idade = Date.now() - nasceu(u.id); this.loga('gente', COR.verde, txt(`### ${this.em.t('porta')} ${u.bot ? 'Um bot entrou' : 'Entrou'}\n<@${u.id}> (${esc(u.username)})\nConta criada ${quando(nasceu(u.id))}${idade < 6048e5 ? `. ${this.em.t('olho')} Conta nova, fique de olho.` : ''}\nAgora são ${this.casa.gente} pessoas.`)); if (u.bot) return;
+    if (e.cargo && this.podeDar(this.casa.cargos.get(e.cargo))) await this.pede('PUT', `/guilds/${this.casa.id}/members/${u.id}/roles/${e.cargo}`).catch(x => this.diz('Cargo de entrada: ' + x.message));
+    const c = e.on && (this.casa.canais.get(e.canal) || this.ch.conversa); if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; // uma pessoa por vez, para muita gente entrando junto não encher a memória
+    this.esperando = (this.esperando || 0) + 1; const vez = (this.vezE || Promise.resolve()).then(async () => { const [comps, arqs] = await this.cartao(u, this.esperando < 12); await this.manda(c.id, comps, { arqs, marca: { users: [u.id] } }) }).finally(() => { this.esperando--; global.gc?.() }); this.vezE = vez.catch(() => { }); return vez
+  }
+  async em_GUILD_MEMBER_REMOVE(d) {
+    const u = d.user, e = this.d.cfg.entrada; this.loga('gente', COR.breu, txt(`### ${this.em.t('porta')} Saiu\n<@${u.id}> (${esc(u.username)})\nAgora são ${this.casa.gente} pessoas.`)); const c = e.saida && !u.bot && (this.casa.canais.get(e.canal) || this.ch.conversa); if (c && this.casa.posso(c, P.Ver | P.Escrever)) await this.manda(c.id, [caixa(COR.breu, txt(`${this.em.t('vela')} A lanterna de **${esc(nomeDe(u))}** apagou.`))], { quieto: true })
+  }
+
+  // ---------- logs ----------
+  async loga(tipo, cor, ...comps) { const g = this.d.cfg.logs, c = this.pronto && g.on && g.o.includes(tipo) && (this.casa.canais.get(g.canal) || this.ch.logs); if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; await this.manda(c.id, [caixa(cor, ...comps)], { quieto: true }).catch(e => this.diz('Logs: ' + e.message)) }
+  semLog(canal) { return [this.ch.logs?.id, this.ch.dados?.id, this.d.cfg.logs.canal].includes(canal) }
+  em_MESSAGE_CREATE(d) { if (d.author?.bot || d.webhook_id || !d.guild_id || this.semLog(d.channel_id)) return; this.anel.set(d.id, { a: d.author.id, n: d.author.username, c: d.channel_id, t: curto(d.content, 1200), f: d.attachments?.length || 0 }); if (this.anel.size > 500) this.anel.delete(this.anel.keys().next().value) }
+  async em_MESSAGE_UPDATE(d) { const m = this.anel.get(d.id); if (!m || d.content === undefined || curto(d.content, 1200) === m.t) return; const antes = m.t; m.t = curto(d.content, 1200); if (!antes && !m.t) return; await this.loga('mensagem', COR.azul, txt(`### ${this.em.t('pincel')} Mensagem editada\n<@${m.a}> em <#${m.c}>. [Ir para ela](https://discord.com/channels/${this.casa.id}/${m.c}/${d.id})`), txt('**Antes**\n>>> ' + (antes || 'sem texto')), txt('**Depois**\n>>> ' + (m.t || 'sem texto'))) }
+  async em_MESSAGE_DELETE(d) { const m = this.anel.get(d.id); if (!m) return; this.anel.delete(d.id); await S(1000); const q = this.apagou, quem = q && q.a === m.a && q.c === m.c && Date.now() - q.t < 6000 ? q.q : ''; if (quem === this.disc.eu.id) return; await this.loga('mensagem', COR.sangue, txt(`### ${this.em.t('lixo')} Mensagem apagada\nDe <@${m.a}> (${esc(m.n)}), em <#${m.c}>.${quem ? ` Quem apagou: <@${quem}>.` : ''}${m.f ? ` Tinha ${m.f} ${m.f > 1 ? 'arquivos' : 'arquivo'}.` : ''}`), m.t ? txt('>>> ' + m.t) : null) }
+  async em_MESSAGE_DELETE_BULK(d) { for (const i of d.ids) this.anel.delete(i); if (!this.semLog(d.channel_id)) await this.loga('mensagem', COR.sangue, txt(`### ${this.em.t('lixo')} ${d.ids.length} mensagens apagadas de uma vez\nEm <#${d.channel_id}>.`)) }
+  async em_VOICE_STATE_UPDATE(d) { this.vz ??= new Map(); const antes = this.vz.get(d.user_id) || null, agora = d.channel_id; if (agora) this.vz.set(d.user_id, agora); else this.vz.delete(d.user_id); if (antes === agora || d.member?.user?.bot) return; await this.loga('voz', COR.breu, txt(`${this.em.t('voz')} <@${d.user_id}> ${!antes ? `entrou em <#${agora}>` : !agora ? `saiu de <#${antes}>` : `foi de <#${antes}> para <#${agora}>`}.`)) }
+  async em_GUILD_AUDIT_LOG_ENTRY_CREATE(d) {
+    const q = d.user_id, alvo = d.target_id, muda = k => d.changes?.find(x => x.key === k), novo = k => muda(k)?.new_value, velho = k => muda(k)?.old_value; if (d.action_type === 72) { this.apagou = { q, a: alvo, c: d.options?.channel_id, t: Date.now() }; return } if (!q || q === this.disc.eu.id) return; const nomes = l => (l || []).map(r => `<@&${r.id}>`).join(', '), castigo = novo('communication_disabled_until');
+    const t = { 1: ['engrenagem', 'mudou as configurações do servidor'], 10: ['certo', `criou o canal <#${alvo}>`], 11: d.changes?.every(x => x.key === 'position') ? null : ['pincel', `mudou o canal <#${alvo}>${muda('name') ? `: era **${esc(velho('name'))}**` : ''}`], 12: ['lixo', `apagou o canal **${esc(velho('name'))}**`], 13: ['cadeado', `mexeu nas permissões de <#${alvo}>`], 14: ['cadeado', `mexeu nas permissões de <#${alvo}>`], 15: ['cadeado', `mexeu nas permissões de <#${alvo}>`], 20: ['errado', `expulsou <@${alvo}>`], 22: ['errado', `baniu <@${alvo}>`], 23: ['certo', `tirou o banimento de <@${alvo}>`],
+      24: muda('communication_disabled_until') ? castigo ? ['relogio', `deixou <@${alvo}> de castigo até ${quando(Date.parse(castigo), 'f')}`] : ['certo', `tirou o castigo de <@${alvo}>`] : muda('nick') ? ['pincel', `mudou o apelido de <@${alvo}>${novo('nick') ? ` para **${esc(novo('nick'))}**` : ''}`] : muda('mute') ? ['microfone', `${novo('mute') ? 'calou' : 'liberou a voz de'} <@${alvo}>`] : null,
+      25: ['mascara', [muda('$add') ? `deu ${nomes(novo('$add'))} para <@${alvo}>` : '', muda('$remove') ? `tirou ${nomes(novo('$remove'))} de <@${alvo}>` : ''].filter(Boolean).join(' e ')], 28: ['gente', `colocou o bot <@${alvo}>`], 30: ['certo', `criou o cargo <@&${alvo}>`], 31: ['pincel', `mudou o cargo <@&${alvo}>`], 32: ['lixo', `apagou o cargo **${esc(velho('name'))}**`], 40: ['mandar', `criou o convite **${esc(novo('code'))}**`], 42: ['lixo', `apagou o convite **${esc(velho('code'))}**`], 60: ['certo', `colocou o emoji **${esc(novo('name'))}**`], 62: ['lixo', `tirou o emoji **${esc(velho('name'))}**`], 143: ['escudo', 'tentou mandar uma mensagem que a proteção segurou'] }[d.action_type]; if (!t || !t[1]) return;
+    await this.loga('equipe', [12, 20, 22, 32, 143].includes(d.action_type) ? COR.sangue : COR.cobre, txt(`${this.em.t(t[0])} <@${q}> ${t[1]}.${d.reason ? `\n**Motivo:** ${esc(curto(d.reason, 300))}` : ''}`))
+  }
+
+  // ---------- botões, menus e formulários ----------
+  async em_INTERACTION_CREATE(i) {
+    if (i.guild_id !== L.SERVIDOR || !i.member) return; const dd = i.data, [a, b, c] = String(dd.custom_id || '').split(':'); i.quem = i.member.user.id; i.nome = i.member.nick || nomeDe(i.member.user);
+    try {
+      if (i.type === 2) return dd.name === 'painel' ? this.ehAdm(i) ? await this.fala(i, this.adm.ini()) : await this.fala(i, `${this.em.t('cadeado')} Esse comando é só para quem é adm.`) : null;
+      if (a === 'a') return this.ehAdm(i) ? await this.adm.trata(i, String(dd.custom_id).split(':').slice(1)) : await this.fala(i, `${this.em.t('cadeado')} Isso aqui é só para quem é adm.`);
+      if (i.type === 5) return await this.recebeu(i, a, b); if (i.type !== 3) return;
+      if (a === 'f') return await this.resp(i, 9, L.FORM[b](this.em)); if (a === 'p') return await this.publico(i, b); if (a === 'sala') return await this.sala(i, b); if (a === 'tk') return await this.ticket(i, b, c); if (a === 'cg') return await this.pegaCargo(i, b); if (a === 'st') return await this.sorteio(i, b); if (a === 'ok' || a === 'nao') return await this.decide(i, a === 'ok', b, c)
+    } catch (e) { this.diz(`${dd.custom_id || dd.name}: ${e.message}`); await this.fala(i, `${this.em.t('errado')} ${e.code === 50013 || e.code === 50001 ? 'O Discord não me deixou fazer isso. Avise um adm para conferir as permissões do bot.' : e.code === 429 ? 'Calma, foi rápido demais. Tente daqui a pouco.' : 'Não deu certo agora. Tente de novo daqui a pouco.'}`).catch(() => { }) }
+  }
+  calma(i, oque, s) { const k = oque + i.quem, t = this.freio.get(k) || 0; if (Date.now() < t) return Math.ceil((t - Date.now()) / 1000); this.freio.set(k, Date.now() + s * 1000); if (this.freio.size > 400) for (const [x, y] of this.freio) if (y < Date.now()) this.freio.delete(x); return 0 }
+  qualPainel(i) { for (const [k, l] of Object.entries(this.d.paineis)) if (l.some(x => x.m === i.message?.id)) return k }
+  async publico(i, b) {
+    if (b === 'versao') { if (!this.v) await this.pegaVersao(); return this.fala(i, this.monta('novidades')) }
+    if (b === 'monstro') { const m = L.MONSTROS[+i.data.values[0]], k = this.qualPainel(i); if (k) await this.pagina(i, this.monta(k)); return this.fala(i, caixa(COR.sangue, foto(`${SITE}/f/${m.f}.webp`), txt(`## ${this.em.t(m.e)} ${m.n}\n${m.d}\n\n**Para escapar:** ${m.s}`))) }
+    if (b === 'susto') return this.fala(i, caixa(COR.sangue, txt(`${this.em.t('caveira')} Quem vai levar o susto?`), fila({ type: 5, custom_id: 'p:quem', placeholder: 'Escolha a pessoa', min_values: 1, max_values: 1 })));
+    if (b === 'quem') { const q = i.data.values[0], falta = this.calma(i, 'susto', 40), c = this.ch.conversa; if (falta) return this.pagina(i, caixa(COR.cobre, txt(`Espere ${falta} segundos para dar outro susto.`))); if (!c) return this.pagina(i, caixa(COR.cobre, txt('Não achei o canal de conversa.'))); await this.pagina(i, caixa(COR.sangue, txt(`${this.em.t('certo')} O susto foi para <#${c.id}>.`))); return this.manda(c.id, [caixa(COR.sangue, txt(`${this.em.t(um(['olho', 'sangue', 'caveira', 'guizo', 'noiva', 'comprido', 'costurado']))} ${um(L.SUSTOS).replace('{q}', `<@${q}>`)}`))], { marca: { users: [q] } }) }
+  }
+  async pegaCargo(i, id) { const r = this.casa.cargos.get(id); if (!this.d.cfg.cargos.includes(id) && !this.d.livres?.includes(id) || !this.podeDar(r)) return this.fala(i, 'Esse cargo não está mais disponível.'); const tem = i.member.roles.includes(id); await this.pede(tem ? 'DELETE' : 'PUT', `/guilds/${this.casa.id}/members/${i.quem}/roles/${id}`); return this.fala(i, `${this.em.t(tem ? 'errado' : 'certo')} ${tem ? 'Tirei' : 'Você ganhou'} o cargo <@&${id}>.`) }
+
+  // salas do jogo
+  cartaz(s, fechou) { const E = this.em; return [caixa(fechou ? COR.breu : COR.verde, txt(`## ${E.t('porta')} ${fechou ? `A sala ${s.cod} fechou` : `Sala aberta: ${s.cod}`}\n<@${s.d}> ${fechou ? 'jogou' : 'está chamando gente para jogar'}.${s.rec ? `\n> ${esc(s.rec)}` : ''}\n\n**Quem ${fechou ? 'foi' : 'vai'} (${s.g.length} de 8):** ${s.g.map(x => `<@${x}>`).join(', ')}`), fechou ? null : [txt('No jogo: **Online com amigos**, digite o código e toque em **Entrar**.'), fila(bt('Eu vou', 'sala:vou', VERDE, E.b('lanterna')), bt('Fechar a sala', 'sala:fecha', CINZA, E.b('errado')))])] }
+  async sala(i, b) {
+    const s = this.d.salas[i.message.id]; if (!s) return this.fala(i, 'Essa sala já fechou.'); if (b === 'fecha') { if (i.quem !== s.d && !this.ehEquipe(i)) return this.fala(i, 'Só quem abriu a sala pode fechar.'); delete this.d.salas[i.message.id]; this.guarda(); return this.pagina(i, this.cartaz(s, true)) }
+    const k = s.g.indexOf(i.quem); if (k === 0) return this.fala(i, 'A sala é sua, você já está nela.'); if (k > 0) s.g.splice(k, 1); else { if (s.g.length >= 8) return this.fala(i, 'Essa sala já está cheia.'); s.g.push(i.quem) } this.guarda(); return this.pagina(i, this.cartaz(s))
+  }
+
+  // atendimento
+  async ticket(i, b, c) {
+    const E = this.em, t = this.d.tk[i.channel_id];
+    if (b === 'abre') { if (!this.d.cfg.suporte.on) return this.fala(i, 'O suporte está fechado agora. Tente mais tarde.'); const meu = Object.keys(this.d.tk).find(k => this.d.tk[k].d === i.quem && this.casa.canais.has(k)); if (meu) return this.fala(i, `Você já tem um atendimento aberto em <#${meu}>.`); return this.resp(i, 9, L.FORM.ajuda(L.ASSUNTOS[c] ? c : 'outro')) }
+    if (!t) return this.fala(i, 'Esse atendimento já foi fechado.');
+    if (b === 'pega') { if (!this.ehEquipe(i)) return this.fala(i, 'Só a equipe pode atender.'); if (t.q) return this.fala(i, `<@${t.q}> já está atendendo.`); t.q = i.quem; if (t.f) t.f = acha(i.message.components, 12).flatMap(g => g.items.map(q => q.media.url)); this.guarda(); await this.pagina(i, this.ficha(t)); return this.manda(i.channel_id, [caixa(COR.verde, txt(`${E.t('certo')} <@${i.quem}> vai te atender, <@${t.d}>.`))], { marca: { users: [t.d] } }) }
+    if (b === 'fecha') { if (i.quem !== t.d && !this.ehEquipe(i)) return this.fala(i, 'Só você e a equipe podem fechar.'); return this.fala(i, caixa(COR.sangue, txt('Fechar este atendimento? O canal some, e a conversa fica guardada nos logs da equipe.'), fila(bt('Fechar', 'tk:sim', VERMELHO, E.b('cadeado')), bt('Deixar aberto', 'tk:fica', CINZA)))) }
+    if (b === 'fica') return this.pagina(i, caixa(COR.cobre, txt('Certo, continua aberto.')));
+    if (b === 'sim') { if (i.quem !== t.d && !this.ehEquipe(i)) return this.fala(i, 'Só você e a equipe podem fechar.'); await this.pagina(i, caixa(COR.cobre, txt('Fechando…'))); return this.fechaTicket(i.channel_id, i.quem) }
+  }
+  ficha(t) { const E = this.em; return [caixa(COR.cobre, txt(`## ${E.t('ticket')} ${L.ASSUNTOS[t.a][0]}\n<@${t.d}> abriu este atendimento ${quando(t.t)}.${t.q ? `\n${E.t('certo')} Quem atende: <@${t.q}>` : ''}`), t.x ? txt('>>> ' + t.x) : null, t.f ? foto(t.f) : null, fila(t.q ? null : bt('Eu atendo', 'tk:pega', VERDE, E.b('microfone')), bt('Fechar', 'tk:fecha', CINZA, E.b('cadeado'))))] }
+  async abreTicket(i, a, texto, fotos) {
+    const c = this.casa, cat = this.ch['cat:atendimento'], n = String(++this.d.nt).padStart(3, '0'), nome = chave(i.nome).slice(0, 18) || 'alguem', equipe = [this.cg.dono?.id, this.cg.vigia?.id, this.d.cfg.suporte.cargo].filter(x => x && c.cargos.has(x)), v = String(P.Ver | P.Escrever | P.Historico | P.Arquivos | P.Links);
+    const x = await this.pede('POST', `/guilds/${c.id}/channels`, { corpo: { name: `🎫・${n}-${nome}`, type: 0, ...(cat ? { parent_id: cat.id } : {}), topic: `Atendimento de ${i.nome}`, permission_overwrites: [{ id: this.disc.eu.id, type: 1, allow: String(EU), deny: '0' }, { id: c.id, type: 0, allow: '0', deny: String(P.Ver) }, { id: i.quem, type: 1, allow: v, deny: '0' }, ...equipe.map(id => ({ id, type: 0, allow: v, deny: '0' }))] } }); c.avisa('CHANNEL_CREATE', x);
+    const t = this.d.tk[x.id] = { d: i.quem, a, t: Date.now(), x: curto(texto, 900), n: i.nome }, arqs = []; for (const f of fotos) try { arqs.push({ nome: `foto${arqs.length}${path.extname(f.filename).slice(0, 6) || '.png'}`, dados: await this.baixa(f.url), tipo: f.content_type }) } catch { } t.f = arqs.length ? arqs.map(a2 => 'attachment://' + a2.nome) : 0; this.guarda();
+    const m = await this.manda(x.id, [...this.ficha(t), txt([`<@${i.quem}>`, ...equipe.map(r => `<@&${r}>`)].join(' '))], { arqs, marca: { users: [i.quem], roles: equipe } }); if (arqs.length) { t.f = acha(m.components, 12).flatMap(g => g.items.map(q => q.media.url)); this.guarda() } return x
+  }
+  async fechaTicket(canal, quem) {
+    const t = this.d.tk[canal]; if (!t || t.z) return; t.z = 1; let todas = [], ate = ''; for (let k = 0; k < 5; k++) { const l = await this.pede('GET', `/channels/${canal}/messages?limit=100${ate ? '&before=' + ate : ''}`); todas.push(...l); if (l.length < 100) break; ate = l.at(-1).id }
+    const linhas = todas.reverse().filter(m => !m.author.bot).map(m => `[${new Date(Date.parse(m.timestamp) - 108e5).toISOString().slice(0, 16).replace('T', ' ')}] ${m.author.username}: ${m.content}${m.attachments.map(a => ' (arquivo: ' + a.filename + ')').join('')}`), c = this.casa.canais.get(this.d.cfg.logs.canal) || this.ch.logs || this.ch.equipe;
+    if (c && this.casa.posso(c, P.Ver | P.Escrever)) await this.manda(c.id, [caixa(COR.cobre, txt(`### ${this.em.t('ticket')} Atendimento fechado: ${L.ASSUNTOS[t.a][0]}\n**De:** <@${t.d}>\n**Quem atendeu:** ${t.q ? `<@${t.q}>` : 'ninguém'}\n**Quem fechou:** <@${quem}>\n**Aberto:** ${quando(t.t, 'f')}`), t.x ? txt('>>> ' + t.x) : null, linhas.length ? { type: 13, file: { url: 'attachment://conversa.txt' } } : null)], { quieto: true, arqs: linhas.length ? [{ nome: 'conversa.txt', tipo: 'text/plain', dados: Buffer.from('\ufeff' + linhas.join('\r\n')) }] : undefined }).catch(e => this.diz('Atendimento: ' + e.message));
+    await this.pede('DELETE', `/channels/${canal}`); delete this.d.tk[canal]; this.guarda()
+  }
+
+  // sorteio
+  cartazSorteio(s, fim) { const E = this.em; return [caixa(fim ? COR.breu : COR.luz, L.faixa('sorteio'), txt(`## ${E.t('presente')} ${esc(s.p)}\n${fim ? s.v?.length ? `**${s.v.length > 1 ? 'Ganharam' : 'Ganhou'}:** ${s.v.map(x => `<@${x}>`).join(', ')}` : 'Ninguém entrou, então não teve ganhador.' : `${E.t('relogio')} Acaba ${quando(s.fim)}\n${E.t('coroa')} ${s.n > 1 ? s.n + ' pessoas ganham' : '1 pessoa ganha'}`}\n${E.t('gente')} ${s.g.length} ${s.g.length === 1 ? 'participando' : 'participando'}`), fila(fim ? bt('Sortear de novo', 'st:re', CINZA, E.b('presente')) : bt('Participar', 'st:vou', VERDE, E.b('presente'))))] }
+  async sorteio(i, b) {
+    const s = this.d.st[i.message.id]; if (!s) return this.fala(i, 'Esse sorteio já acabou.'); if (b === 're') { if (!this.ehAdm(i)) return this.fala(i, 'Só um adm pode sortear de novo.'); if (!s.g.length) return this.fala(i, 'Ninguém entrou nesse sorteio.'); s.v = this.ganha(s); this.guarda(); await this.pagina(i, this.cartazSorteio(s, true)); return this.anuncia(i.channel_id, s) }
+    if (s.v) return this.fala(i, 'Esse sorteio já acabou.'); const k = s.g.indexOf(i.quem); if (k >= 0) s.g.splice(k, 1); else { if (s.g.length >= 3000) return this.fala(i, 'Esse sorteio já está cheio.'); s.g.push(i.quem) } this.guarda(); await this.pagina(i, this.cartazSorteio(s)); return this.fala(i, k >= 0 ? 'Você saiu do sorteio.' : `${this.em.t('certo')} Você está no sorteio. Boa sorte! Toque de novo para sair.`)
+  }
+  ganha(s) { const l = [...s.g], v = []; while (l.length && v.length < s.n) v.push(l.splice(crypto.randomInt(l.length), 1)[0]); return v }
+  anuncia(canal, s) { return s.v.length ? this.manda(canal, [caixa(COR.luz, txt(`${this.em.t('presente')} Parabéns, ${s.v.map(x => `<@${x}>`).join(', ')}! Você ganhou **${esc(s.p)}**. Fale com a equipe para receber.`))], { marca: { users: s.v } }) : null }
+  async acabaSorteio(id) { const s = this.d.st[id]; if (!s || s.v) return; s.v = this.ganha(s); s.ha = Date.now(); this.guarda(); await this.troca(s.c, id, this.cartazSorteio(s, true)); await this.anuncia(s.c, s) }
+  async relogio() {
+    for (const [id, s] of Object.entries(this.d.salas)) if (Date.now() > s.fim) { delete this.d.salas[id]; this.guarda(); await this.troca(s.c, id, this.cartaz(s, true)).catch(() => { }) }
+    for (const [id, s] of Object.entries(this.d.st)) if (!s.v && Date.now() > s.fim) await this.acabaSorteio(id).catch(e => { if (e.code === 10008 || e.code === 10003) { delete this.d.st[id]; this.guarda() } else this.diz('Sorteio: ' + e.message) }); else if (s.v && Date.now() - s.ha > 6048e5) { delete this.d.st[id]; this.guarda() }
+  }
+  async confere() { let m = 0; for (const k of Object.keys(this.d.tk)) if (!this.casa.canais.has(k)) { delete this.d.tk[k]; m = 1 } if (m) this.guarda() }
+
+  // pedidos de cargo
+  async decide(i, sim, k, uid) {
+    if (!this.ehEquipe(i)) return this.fala(i, 'Só a equipe responde pedidos.'); const r = this.cg[k]; if (sim) { if (!r) return this.fala(i, 'Esse cargo não existe mais.'); if (r.position >= this.casa.topo) return this.fala(i, 'Não consigo dar esse cargo. Em Configurações do servidor, Cargos, arraste o cargo do bot para cima dele.'); try { await this.pede('PUT', `/guilds/${this.casa.id}/members/${uid}/roles/${r.id}`) } catch (e) { if (e.code === 10007) return this.fala(i, 'Essa pessoa saiu do servidor.'); throw e } }
+    const velho = i.message.components[0].components.filter(x => x.type !== 1).map(limpa); await this.pagina(i, caixa(sim ? COR.verde : COR.breu, ...velho, txt(`${this.em.t(sim ? 'certo' : 'errado')} ${sim ? 'Aceito' : 'Recusado'} por <@${i.quem}>`))); if (sim) try { const c = await this.pede('POST', '/users/@me/channels', { corpo: { recipient_id: uid } }); await this.manda(c.id, [caixa(COR.verde, txt(`${this.em.t('certo')} Seu pedido foi aceito: agora você tem o cargo **${r.name}** no servidor da Noite do Breu.`))]) } catch { }
+  }
+
+  async recebeu(i, a, b) {
+    const f = {}; for (const c of i.data.components) { const x = c.component || c.components?.[0]; if (x) f[x.custom_id] = x.value ?? x.values }
+    const t = k => String(f[k] || '').trim(), anexos = (f.foto || []).map(x => i.data.resolved?.attachments?.[x]).filter(Boolean).slice(0, 3), E = this.em;
+    if (a === 'sala') { const cod = t('codigo').toUpperCase().replace(/[^A-Z0-9]/g, ''), c = this.ch.acharsala; if (cod.length !== 4) return this.fala(i, 'O código da sala tem quatro letras. Ele aparece quando você toca em **Criar sala** no jogo.'); const falta = this.calma(i, 'sala', 30); if (falta) return this.fala(i, `Espere ${falta} segundos para abrir outra sala.`); if (!c) return this.fala(i, 'Não achei o canal das salas.'); await this.espera(i); const s = { c: c.id, d: i.quem, cod, rec: curto(t('recado'), 200), g: [i.quem], fim: Date.now() + 72e5 }, m = await this.manda(c.id, this.cartaz(s)); this.d.salas[m.id] = s; this.guarda(); return this.termina(i, `${E.t('certo')} Pronto, sua sala está em <#${c.id}>.`) }
+    await this.espera(i); const pega = async () => { const l = []; for (const x of anexos) try { l.push({ nome: `foto${l.length}${path.extname(x.filename).slice(0, 6) || '.png'}`, dados: await this.baixa(x.url), tipo: x.content_type }) } catch { } return l }, quem = `${E.t('gente')} <@${i.quem}>`;
+    if (a === 'bug' || a === 'ideia') {
+      const c = this.ch[a === 'bug' ? 'bugs' : 'ideias']; if (!c) return this.termina(i, 'Não achei o canal certo. Avise um adm.'); const arqs = await pega(), ap = [f.aparelho].flat()[0], tag = c.available_tags?.find(x => x.name === ap)?.id, comps = a === 'bug' ? [txt(`## ${E.t('bug')} ${esc(curto(t('titulo'), 90))}\n${t('texto')}`), arqs.length ? foto(arqs.map(x => 'attachment://' + x.nome)) : null, risco(), txt(`${quem}\n${E.t(ap === 'Celular' ? 'celular' : 'pc')} ${ap || 'Não disse o aparelho'}\n${E.t('porta')} ${esc(t('onde')) || 'Não disse onde'}\n${E.t('megafone')} Versão ${this.v?.v || 'atual'}`)] : [txt(`## ${E.t('ideia')} ${esc(curto(t('titulo'), 90))}\n${t('texto')}`), risco(), txt(`${quem}\nGostou? Reaja nesta mensagem.`)];
+      const th = await this.pede('POST', `/channels/${c.id}/threads`, { corpo: { name: curto(t('titulo'), 90), ...(a === 'bug' && tag ? { applied_tags: [tag] } : {}), message: { flags: V2, components: [caixa(a === 'bug' ? COR.verde : COR.luz, ...comps)], allowed_mentions: { parse: [] } } }, arqs }); return this.termina(i, a === 'bug' ? `${E.t('certo')} Valeu! Seu bug está em <#${th.id}>. Se ele for arrumado, você ganha o cargo de Bug Hunter.` : `${E.t('certo')} Boa! Sua ideia está em <#${th.id}>. Chame a galera para reagir nela.`)
+    }
+    if (a === 'ajuda') { const x = await this.abreTicket(i, L.ASSUNTOS[b] ? b : 'outro', t('texto'), anexos); return this.termina(i, `${E.t('certo')} Seu atendimento está em <#${x.id}>. A equipe já foi avisada.`) }
+    const r = this.cg[a]; if (!r || !['beta', 'vivo', 'live'].includes(a)) return this.termina(i, 'Esse pedido não existe mais.'); if (i.member.roles.includes(r.id)) return this.termina(i, 'Você já tem esse cargo.'); const falta = this.calma(i, 'pede' + a, 300); if (falta) return this.termina(i, `Você já pediu. Espere ${Math.ceil(falta / 60)} min para pedir de novo.`); const c = this.ch.equipe; if (!c) return this.termina(i, 'Não achei o canal da equipe. Avise um adm.');
+    const arqs = await pega(), oque = { beta: `**Por que quer testar:** ${t('texto')}\n**Aparelho:** ${[f.aparelho].flat()[0] || 'não disse'}`, vivo: t('texto') || 'Mandou a foto do final.', live: `**Canal:** ${t('texto')}` }[a]; await this.manda(c.id, [caixa(r.color || COR.cobre, txt(`### ${E.t('mascara')} Pedido de <@&${r.id}>\n${quem}\n${oque}`), arqs.length ? foto(arqs.map(x => 'attachment://' + x.nome)) : null, fila(bt('Aceitar', `ok:${a}:${i.quem}`, VERDE, E.b('certo')), bt('Recusar', `nao:${a}:${i.quem}`, CINZA, E.b('errado'))))], { arqs }); return this.termina(i, `${E.t('certo')} Pedido enviado! A equipe vai olhar, e eu te aviso quando for aceito.`)
+  }
+}
+const acha = (l, type) => (l || []).flatMap(c => [...(c.type === type ? [c] : []), ...acha(c.components, type)]);
+// uma peça que veio do Discord, só com o que dá para mandar de volta
+const limpa = c => c.type === 10 ? { type: 10, content: c.content } : c.type === 12 ? { type: 12, items: c.items.map(x => ({ media: { url: x.media.url } })) } : c.type === 14 ? { type: 14, divider: c.divider, spacing: c.spacing } : { type: 10, content: ' ' };
+const COMANDOS = [{ name: 'painel', type: 1, description: 'Painel do adm: mandar painéis nos canais e configurar o bot', default_member_permissions: String(P.Servidor) }];
+module.exports = { Bot, CONVIDA, PODERES, COMANDOS, V2, SO_ELE, curto, esc, quando, nomeDe };

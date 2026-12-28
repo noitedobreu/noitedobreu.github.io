@@ -1,0 +1,104 @@
+// O desenho do servidor: cargos, canais, painéis, textos e emojis. Mudou aqui, o bot arruma lá.
+'use strict';
+const { P } = require('./disc.js');
+const SITE = 'https://noitedobreu.github.io', APP = '1586209015187382376', SERVIDOR = '1555550860388470925', CONVITE = 'nUWcuqCERK';
+const COR = { luz: 0xffcf86, cobre: 0xc98a45, sangue: 0xb3261e, azul: 0x8fa2ff, verde: 0x7bc67b, breu: 0x3a2a1c };
+// letra gótica, e a volta dela para letra comum (para achar "𝕭𝖊𝖙𝖆 𝕿𝖊𝖘𝖙𝖊𝖗" procurando por "betatester")
+const gotica = s => [...s].map(c => { const k = c.codePointAt(0); return k > 64 && k < 91 ? String.fromCodePoint(0x1d56c + k - 65) : k > 96 && k < 123 ? String.fromCodePoint(0x1d586 + k - 97) : c }).join('');
+const chave = s => String(s || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+const CARGOS = [
+  { k: 'dono', nome: '👑 ' + gotica('Owner'), cor: COR.luz, separado: true },
+  { k: 'vigia', nome: '🕯️ ' + gotica('Moderator'), cor: COR.cobre, separado: true, pode: P.Mensagens },
+  { k: 'beta', nome: '🧪 ' + gotica('Beta Tester'), cor: COR.azul, separado: true },
+  { k: 'bug', nome: '🐞 ' + gotica('Bug Hunter'), cor: COR.verde },
+  { k: 'vivo', nome: '🔦 ' + gotica('Survivor'), cor: 0xd9483b },
+  { k: 'live', nome: '🎥 ' + gotica('Streamer'), cor: 0x9b59b6 }
+];
+
+// trava: só a equipe escreve. so: quem enxerga
+const CANAIS = [
+  { k: 'comeceaqui', nome: '🕯️ ' + gotica('Comece Aqui'), trava: true, c: [
+    { k: 'boasvindas', nome: '👋・boas-vindas', fixo: '1555550862116519938', assunto: `Chegou agora? Baixe o jogo em ${SITE}, leia as regras e venha conversar.` }, // o convite do jogo e do site aponta para este canal: não pode ser apagado
+    { k: 'regras', nome: '📜・regras', assunto: 'Curto e simples, para a noite ser boa para todo mundo.' },
+    { k: 'novidades', nome: '📢・novidades', assunto: 'Toda versão nova do jogo aparece aqui sozinha.' },
+    { k: 'cargos', nome: '🎭・cargos', assunto: 'O que é cada cargo e como ganhar o seu.' },
+    { k: 'baixarojogo', nome: '💾・baixar-o-jogo', assunto: `PC e Android, de graça: ${SITE}` }] },
+  { k: 'anoite', nome: '💀 ' + gotica('A Noite'), c: [
+    { k: 'painel', nome: '🎛️・painel', trava: true, assunto: 'Tudo do jogo em um lugar só. É só tocar nos botões.' },
+    { k: 'conversa', nome: '💬・conversa', assunto: 'Papo livre sobre o jogo.' },
+    { k: 'acharsala', nome: '🚪・achar-sala', assunto: 'Abriu uma sala no jogo? Toque em Abrir uma sala e coloque o código.' },
+    { k: 'fotosesustos', nome: '📸・fotos-e-sustos', assunto: 'Mande a foto ou o vídeo do seu susto.' },
+    { k: 'ideias', nome: '💡・ideias', forum: ['Vai entrar', 'Talvez', 'Já tem no jogo'], assunto: 'Uma ideia por postagem. Se gostou de uma, reaja nela.' },
+    { k: 'bugs', nome: '🐞・bugs', forum: ['PC', 'Celular', 'Olhando', 'Arrumado'], assunto: 'Achou um bug? Poste aqui com foto e a versão que aparece no canto do menu.' }] },
+  { k: 'atendimento', nome: '🎫 ' + gotica('Suporte'), trava: true, c: [{ k: 'suporte', nome: '🎫・suporte', assunto: 'Toque em um botão e a equipe fala com você em um canal só seu.' }] },
+  { k: 'betatest', nome: '🧪 ' + gotica('Beta Test'), so: ['dono', 'vigia', 'beta'], c: [
+    { k: 'betanovidades', nome: '📦・beta-novidades', trava: true, assunto: 'O que tem para testar agora. É segredo: não mostre fora daqui.' },
+    { k: 'betaconversa', nome: '🧪・beta-conversa', assunto: 'Conversa de quem testa antes de todo mundo.' },
+    { k: 'betabugs', nome: '🐛・beta-bugs', assunto: 'O que quebrou na versão de teste. Mande foto.' }] },
+  { k: 'voz', nome: '🔊 ' + gotica('Voz'), c: [{ k: 'colegio', nome: '🏫 Colégio', voz: 8 }, { k: 'hospital', nome: '🏥 Hospital', voz: 8 }, { k: 'mata', nome: '🌲 Mata', voz: 8 }] },
+  { k: 'equipe', nome: '🔒 ' + gotica('Equipe'), so: ['dono', 'vigia'], c: [
+    { k: 'equipe', nome: '🔒・equipe', assunto: 'Pedidos de cargo e avisos do bot chegam aqui.' },
+    { k: 'logs', nome: '📁・logs', assunto: 'Tudo que acontece no servidor: quem entrou, quem saiu, mensagem apagada e o que a equipe mexeu.' },
+    { k: 'dados', nome: '🗄️・dados-do-bot', so: ['dono'], assunto: 'Memória do bot. Não apague: é aqui que ele guarda as configurações.' }] }
+];
+const tipo = c => c.voz ? 2 : c.forum ? 15 : 0;
+
+// ---------- peças das mensagens ----------
+const txt = content => ({ type: 10, content }), risco = (n = 1) => ({ type: 14, divider: true, spacing: n }), espaco = (n = 1) => ({ type: 14, divider: false, spacing: n }), mini = url => ({ type: 11, media: { url } }), foto = (...u) => ({ type: 12, items: u.flat().map(url => ({ media: { url } })) });
+const sec = (t, accessory) => ({ type: 9, components: [t].flat().map(txt), accessory }), caixa = (cor, ...c) => ({ type: 17, accent_color: cor, components: c.flat(2).filter(Boolean) }), fila = (...c) => ({ type: 1, components: c.flat().filter(Boolean) });
+const CINZA = 2, VERDE = 3, VERMELHO = 4, bt = (label, custom_id, style = CINZA, emoji, disabled) => ({ type: 2, style, label, custom_id, ...(emoji ? { emoji } : {}), ...(disabled ? { disabled: true } : {}) }), lk = (label, url, emoji) => ({ type: 2, style: 5, label, url, ...(emoji ? { emoji } : {}) });
+const menu = (custom_id, placeholder, options, mais) => fila({ type: 3, custom_id, placeholder, options, ...mais });
+const mcanal = (custom_id, placeholder, atual, channel_types = [0, 5]) => fila({ type: 8, custom_id, placeholder, channel_types, min_values: 1, max_values: 1, ...(atual ? { default_values: [{ id: atual, type: 'channel' }] } : {}) });
+const mcargo = (custom_id, placeholder, atuais = [], max_values = 1) => fila({ type: 6, custom_id, placeholder, min_values: 0, max_values, ...(atuais.length ? { default_values: atuais.slice(0, max_values).map(id => ({ id, type: 'role' })) } : {}) });
+// formulários
+const form = (custom_id, title, ...components) => ({ custom_id, title, components }), rot = (label, component, description) => ({ type: 18, label, ...(description ? { description } : {}), component });
+const campo = (label, custom_id, { longa, dica, valor, opcional, max = 900, min, ajuda } = {}) => rot(label, { type: 4, custom_id, style: longa ? 2 : 1, required: !opcional, max_length: max, ...(min ? { min_length: min } : {}), ...(dica ? { placeholder: dica } : {}), ...(valor ? { value: String(valor).slice(0, max) } : {}) }, ajuda);
+const escolha = (label, custom_id, options, { opcional, ajuda } = {}) => rot(label, { type: 3, custom_id, placeholder: 'Escolha', required: !opcional, options }, ajuda), arquivo = (label, custom_id, obriga, max_values = 3, ajuda) => rot(label, { type: 19, custom_id, min_values: obriga ? 1 : 0, max_values, required: !!obriga }, ajuda);
+
+// ---------- emojis: o nome do desenho e o que usar enquanto ele não sobe ----------
+const EMOJIS = { lanterna: '🔦', porta: '🚪', chave: '🗝️', sangue: '🩸', olho: '👁️', caveira: '💀', vela: '🕯️', coroa: '👑', escudo: '🛡️', megafone: '📢', papel: '📜', ticket: '🎫', microfone: '🎙️', pc: '🖥️', celular: '📱', baixar: '💾', ideia: '💡', bug: '🐞', presente: '🎁', engrenagem: '⚙️', certo: '✅', errado: '❌', ligado: '🟢', desligado: '⚫', voltar: '⬅️', seta: '➡️', lixo: '🗑️', pincel: '🖌️', camera: '🎥', relogio: '⏱️', gente: '👥', mascara: '🎭', cadeado: '🔒', mandar: '📨', tubo: '🧪', voz: '🔊', noiva: '👰', comprido: '🧍', costurado: '🧟', guizo: '🤡' };
+// estes também entram no servidor, para a galera usar no papo
+const DO_SERVIDOR = ['noiva', 'comprido', 'costurado', 'guizo', 'lanterna', 'sangue', 'caveira', 'olho', 'vela', 'porta', 'chave', 'mascara', 'presente', 'coroa', 'bug', 'ideia'];
+
+const MONSTROS = [
+  { e: 'noiva', n: 'A Noiva', f: 'm0', d: 'Só anda quando ninguém está olhando para ela. Quando grita, as lanternas apagam.', s: 'Ande de costas, sem tirar o olho dela.' },
+  { e: 'comprido', n: 'O Comprido', f: 'm1', d: 'Costuraram os olhos dele. Não enxerga nada, mas ouve tudo, até a sua voz no microfone.', s: 'Agache, ou fique parado e deixe ele passar.' },
+  { e: 'costurado', n: 'O Costurado', f: 'm2', d: 'Feito com pedaços de gente. Anda no teto e pula em linha reta.', s: 'Olhe para cima antes de entrar, e vire a esquina quando ele encolher.' },
+  { e: 'guizo', n: 'Guizo', f: 'm3', d: 'O palhaço deixa caixinhas de música no chão. Se uma tocar, ele vem.', s: 'Viu uma caixinha? Chegue agachado e feche.' }
+];
+const SUSTOS = ['A luz do corredor apagou. {q}, não foi a chuva.', '{q}, tem uma mão molhada na sua porta.', 'O telefone tocou no colégio. Era a sua voz, {q}.', 'A Noiva parou de andar. Ela achou {q}.', '{q}, conte de novo quantas pessoas estão na sua sala.', 'Alguém deixou uma caixinha de música do lado de {q}. Ela já está aberta.', 'O Comprido está quieto demais. {q}, prenda o ar.', '{q}, o espelho piscou antes de você.'];
+const CHEGADA = ['{pessoa} acendeu a lanterna. Tomara que tenha pilha.', '{pessoa} entrou, e a porta trancou sozinha.', 'Mais uma alma no colégio: {pessoa}.', '{pessoa} chegou. Alguém no fundo do corredor também.', 'A Noiva já sabe o seu nome, {pessoa}.'];
+const ASSUNTOS = { duvida: ['Tenho uma dúvida', 'ideia'], denuncia: ['Quero denunciar', 'escudo'], parceria: ['Parceria', 'gente'], outro: ['Outro assunto', 'ticket'] };
+
+// ---------- painéis que o adm manda para um canal ----------
+const faixa = n => foto(`${SITE}/bot/${n}.jpg`), baixar = em => [lk('Baixar o jogo', SITE + '/#baixar', em.b('baixar')), lk('Ver o site', SITE, em.b('olho'))];
+const PAINEIS = {
+  painel: { nome: 'Painel completo', e: 'lanterna', canal: 'painel', dica: 'Baixar, abrir sala, bug, ideia, ajuda, cargos e monstros, tudo junto', monta: ({ em }) => [caixa(COR.luz, faixa('painel'), txt('Tudo do jogo fica aqui. É só tocar, não precisa escrever nada.'), risco(),
+    txt(`### ${em.t('porta')} Jogar`), fila(lk('Baixar o jogo', SITE + '/#baixar', em.b('baixar')), bt('Abrir uma sala', 'f:sala', VERDE, em.b('porta')), bt('O que mudou', 'p:versao', CINZA, em.b('megafone'))),
+    txt(`### ${em.t('microfone')} Falar com a gente`), fila(bt('Achei um bug', 'f:bug', CINZA, em.b('bug')), bt('Tenho uma ideia', 'f:ideia', CINZA, em.b('ideia')), bt('Preciso de ajuda', 'tk:abre:duvida', CINZA, em.b('ticket'))),
+    txt(`### ${em.t('mascara')} Ganhar um cargo`), fila(bt('Quero ser beta', 'f:beta', CINZA, em.b('tubo')), bt('Eu sobrevivi', 'f:vivo', CINZA, em.b('lanterna')), bt('Faço vídeo', 'f:live', CINZA, em.b('camera'))), risco(),
+    menu('p:monstro', 'Conheça os monstros e saiba como escapar', MONSTROS.map((m, i) => ({ label: m.n, value: String(i), description: m.s, emoji: em.b(m.e) }))), fila(bt('Dar um susto em alguém', 'p:susto', VERMELHO, em.b('caveira'))))] },
+  boasvindas: { nome: 'Boas-vindas', e: 'vela', canal: 'boasvindas', dica: 'A primeira coisa que a pessoa vê quando entra', monta: ({ em, ch }) => [caixa(COR.luz, faixa('boasvindas'), txt(`O Colégio Santa Zilda fechou em 1987. Hoje alguém acendeu uma luz lá dentro.\n\n${em.t('papel')} Leia as regras em ${ch('regras')}\n${em.t('baixar')} Baixe o jogo em ${ch('baixarojogo')}\n${em.t('porta')} Ache uma turma em ${ch('acharsala')}\n${em.t('lanterna')} Veja tudo em ${ch('painel')}\n\nE se escutar passos atrás de você, não olhe.`), fila(baixar(em)))] },
+  regras: { nome: 'Regras', e: 'papel', canal: 'regras', dica: 'As sete regras da casa', monta: ({ em, ch }) => [caixa(COR.cobre, faixa('regras'), txt(`${em.t('gente')} **1.** Respeite todo mundo. Ameaça, preconceito e humilhação não entram.\n\n${em.t('megafone')} **2.** Nada de spam, corrente ou propaganda de outro servidor.\n\n${em.t('sangue')} **3.** Conteúdo adulto ou violência de verdade, não. O sangue aqui é só do jogo.\n\n${em.t('baixar')} **4.** Baixe o jogo só pelo nosso site. Arquivo passado por outra pessoa pode ter vírus.\n\n${em.t('tubo')} **5.** O que aparece no Beta Test fica no Beta Test.\n\n${em.t('bug')} **6.** Achou um bug? Conte em ${ch('painel')} ou em ${ch('bugs')}.\n\n${em.t('escudo')} **7.** Os moderadores podem apagar mensagem e tirar quem estragar a noite.`))] },
+  cargos: { nome: 'Cargos', e: 'mascara', canal: 'cargos', dica: 'O que é cada cargo, com botão para pedir', monta: ({ em, cg, livres }) => [caixa(COR.azul, faixa('cargos'), txt([['coroa', 'dono', 'Quem criou o jogo.'], ['vela', 'vigia', 'Cuida do servidor.'], ['tubo', 'beta', 'Testa as versões antes de todo mundo.'], ['bug', 'bug', 'Achou um bug que foi arrumado.'], ['lanterna', 'vivo', 'Terminou os seis capítulos.'], ['camera', 'live', 'Faz vídeo ou live do jogo.']].filter(l => cg(l[1])).map(l => `${em.t(l[0])} ${cg(l[1])} ${l[2]}`).join('\n')), risco(), txt('Toque no botão para pedir. A equipe olha e responde.'), fila(bt('Quero ser beta', 'f:beta', CINZA, em.b('tubo')), bt('Eu sobrevivi', 'f:vivo', CINZA, em.b('lanterna')), bt('Faço vídeo', 'f:live', CINZA, em.b('camera'))),
+    livres.length ? [risco(), txt('Estes você pega na hora. Toque de novo para tirar.'), ...partes(livres, 5).map(p => fila(p.map(r => bt(r.name.slice(0, 80), 'cg:' + r.id, CINZA, em.b('mascara')))))] : null)] },
+  baixar: { nome: 'Baixar o jogo', e: 'baixar', canal: 'baixarojogo', dica: 'Os links do PC e do Android', monta: ({ em }) => [caixa(COR.luz, faixa('baixar'), txt(`${em.t('pc')} **Computador:** Windows 10 ou 11.\n${em.t('celular')} **Celular:** Android 7 ou mais novo.\n\nÉ de graça. Você baixa uma vez só: depois, o jogo se atualiza sozinho quando você abre.\n\nQuem está no celular joga na mesma sala de quem está no PC.`), fila(baixar(em)))] },
+  sala: { nome: 'Achar sala', e: 'porta', canal: 'acharsala', dica: 'Botão para chamar gente para a sua sala', monta: ({ em }) => [caixa(COR.verde, faixa('sala'), txt('No jogo, toque em **Online com amigos** e em **Criar sala**. Aparece um código de quatro letras.\n\nToque no botão aqui embaixo e coloque o código. Eu aviso todo mundo e mostro quem vai.'), fila(bt('Abrir uma sala', 'f:sala', VERDE, em.b('porta'))))] },
+  suporte: { nome: 'Suporte', e: 'ticket', canal: 'suporte', dica: 'Abre um canal só da pessoa com a equipe', monta: ({ em }) => [caixa(COR.cobre, faixa('suporte'), txt('Escolha o assunto. Eu abro um canal que só você e a equipe enxergam.'), fila(Object.entries(ASSUNTOS).map(([k, [n, e]]) => bt(n, 'tk:abre:' + k, CINZA, em.b(e)))))] },
+  novidades: { nome: 'Última novidade', e: 'megafone', canal: 'novidades', solto: true, dica: 'O que mudou na versão mais nova do jogo', monta: ({ em, v }) => [caixa(COR.luz, faixa('novidades'), txt(`## Saiu a versão ${v?.v || 'nova'}\n${(v?.nota || []).map(t => `${em.t('seta')} ${t}`).join('\n')}\n\nJá tem o jogo? É só abrir com internet que ele se atualiza sozinho.`), fila(baixar(em)))] }
+};
+const partes = (l, n) => l.length ? [l.slice(0, n), ...partes(l.slice(n), n)] : [];
+
+// ---------- formulários de quem joga ----------
+const aparelho = em => escolha('Onde você joga?', 'aparelho', [{ label: 'PC', value: 'PC', emoji: em.b('pc') }, { label: 'Celular', value: 'Celular', emoji: em.b('celular') }]);
+const FORM = {
+  bug: em => form('bug', 'Achei um bug', campo('Resuma em uma frase', 'titulo', { max: 90, min: 5, dica: 'A porta abriu e eu atravessei a parede' }), campo('O que aconteceu?', 'texto', { longa: true }), campo('Em que lugar do jogo?', 'onde', { opcional: true, max: 100, dica: 'Capítulo 2, no necrotério' }), aparelho(em), arquivo('Foto ou vídeo, se tiver', 'foto', false)),
+  ideia: () => form('ideia', 'Tenho uma ideia', campo('Qual é a ideia?', 'titulo', { max: 90, min: 5 }), campo('Conte mais', 'texto', { longa: true, opcional: true })),
+  beta: em => form('beta', 'Quero ser Beta Tester', campo('Por que você quer testar o jogo?', 'texto', { longa: true, min: 10 }), aparelho(em)),
+  vivo: () => form('vivo', 'Eu sobrevivi', arquivo('Foto do seu final', 'foto', true), campo('Quer contar como foi?', 'texto', { longa: true, opcional: true })),
+  live: () => form('live', 'Faço vídeo do jogo', campo('Link do seu canal', 'texto', { max: 200, min: 5, dica: 'https://youtube.com/@seucanal' })),
+  sala: () => form('sala', 'Abrir uma sala', campo('Código da sala', 'codigo', { min: 4, max: 6, dica: 'As quatro letras que aparecem no jogo' }), campo('Quer deixar um recado?', 'recado', { opcional: true, max: 200, dica: 'Capítulo 2, no difícil' })),
+  ajuda: k => form('ajuda:' + k, ASSUNTOS[k][0], campo('Conte o que aconteceu', 'texto', { longa: true, min: 5 }), arquivo('Foto, se ajudar', 'foto', false))
+};
+module.exports = { SITE, APP, SERVIDOR, CONVITE, COR, CARGOS, CANAIS, PAINEIS, EMOJIS, DO_SERVIDOR, MONSTROS, SUSTOS, CHEGADA, ASSUNTOS, FORM, CINZA, VERDE, VERMELHO, gotica, chave, tipo, partes, txt, risco, espaco, mini, foto, sec, caixa, fila, bt, lk, menu, mcanal, mcargo, form, campo, escolha, arquivo, rot, faixa };

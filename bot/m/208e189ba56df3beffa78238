@@ -1,0 +1,42 @@
+// Internet sem peso: pedido comum e soquete, direto no módulo do próprio Node (o fetch pronto gasta muito mais memória).
+'use strict';
+const http = require('http'), https = require('https'), crypto = require('crypto');
+const ag = { 'http:': new http.Agent({ keepAlive: true, maxSockets: 6, maxFreeSockets: 1, keepAliveMsecs: 8000, timeout: 30000 }), 'https:': new https.Agent({ keepAlive: true, maxSockets: 6, maxFreeSockets: 1, keepAliveMsecs: 8000, timeout: 30000 }) };
+function busca(url, { metodo = 'GET', cabeca = {}, corpo, tempo = 25000, max = 3e7, volta = 3 } = {}) {
+  return new Promise((ok, no) => {
+    const u = new URL(url), b = corpo == null ? null : Buffer.isBuffer(corpo) ? corpo : Buffer.from(corpo); let fim = false; const cai = e => { if (fim) return; fim = true; clearTimeout(t); q.destroy(); no(e) };
+    const q = (u.protocol === 'https:' ? https : http).request(u, { method: metodo, agent: ag[u.protocol], headers: { ...cabeca, ...(b ? { 'Content-Length': b.length } : {}) } }, r => {
+      if ([301, 302, 303, 307, 308].includes(r.statusCode) && r.headers.location && metodo === 'GET' && volta) { r.resume(); fim = true; clearTimeout(t); return busca(new URL(r.headers.location, u).href, { cabeca, tempo, max, volta: volta - 1 }).then(ok, no) }
+      const p = []; let n = 0; r.on('data', c => { n += c.length; if (n > max) cai(new Error('arquivo grande demais')); else p.push(c) }); r.on('error', cai); r.on('aborted', () => cai(new Error('conexão cortada'))); r.on('end', () => { if (fim) return; fim = true; clearTimeout(t); ok({ status: r.statusCode, bom: r.statusCode < 300, cabeca: r.headers, dados: p.length === 1 ? p[0] : Buffer.concat(p) }) })
+    }); const t = setTimeout(() => cai(new Error('demorou demais')), tempo); q.on('error', cai); q.end(b)
+  })
+}
+const pega = async (url, max, tempo) => { const r = await busca(url, { max, tempo }); if (!r.bom) throw new Error('HTTP ' + r.status); return r.dados };
+// formulário com arquivos
+function pacote(json, arqs) { const L = '----breu' + crypto.randomBytes(12).toString('hex'), p = [Buffer.from(`--${L}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(json)}\r\n`)]; arqs.forEach((a, i) => p.push(Buffer.from(`--${L}\r\nContent-Disposition: form-data; name="files[${i}]"; filename="${String(a.nome).replace(/["\r\n]/g, '_')}"\r\nContent-Type: ${a.tipo || 'application/octet-stream'}\r\n\r\n`), a.dados, Buffer.from('\r\n'))); p.push(Buffer.from(`--${L}--\r\n`)); return { tipo: 'multipart/form-data; boundary=' + L, corpo: Buffer.concat(p) } }
+
+// WebSocket de cliente, só o que o Discord usa
+class Soquete {
+  constructor(url) {
+    this.readyState = 0; const u = new URL(url), chave = crypto.randomBytes(16).toString('base64'), q = this.q = (u.protocol === 'wss:' ? https : http).request({ host: u.hostname, port: u.port || (u.protocol === 'wss:' ? 443 : 80), path: u.pathname + u.search, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': chave } }); const t = setTimeout(() => q.destroy(new Error('demorou demais')), 20000);
+    q.on('response', r => { r.resume(); this._fecha(1006) }); q.on('error', () => { clearTimeout(t); this._fecha(1006) });
+    q.on('upgrade', (r, s, resto) => {
+      clearTimeout(t); if (r.headers['sec-websocket-accept'] !== crypto.createHash('sha1').update(chave + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')) { s.destroy(); return this._fecha(1006) } if (this.readyState === 3) return s.destroy();
+      this.s = s; s.setNoDelay(true); s.setTimeout(0); s.setKeepAlive(true, 30000); this.readyState = 1; this.f = []; this.n = 0; this.partes = []; s.on('data', d => this._le(d)); s.on('error', () => { }); s.on('close', () => this._fecha(this.cod || 1006)); this.onopen?.({}); if (resto?.length) this._le(resto)
+    }); q.end()
+  }
+  _le(d) {
+    this.f.push(d); this.n += d.length;
+    for (; ;) {
+      if (this.n < 2) return; if (this.f.length > 1 && this.f[0].length < 14) this.f = [Buffer.concat(this.f)]; let b = this.f[0]; if (b.length < 2) return; const op = b[0] & 15, fim = b[0] & 128; let t = b[1] & 127, h = 2; if (t === 126) { if (b.length < 4) return; t = b.readUInt16BE(2); h = 4 } else if (t === 127) { if (b.length < 10) return; t = Number(b.readBigUInt64BE(2)); h = 10 } if (b[1] & 128) h += 4;
+      if (this.n < h + t) return; if (this.f.length > 1) { b = Buffer.concat(this.f); this.f = [b] } const c = b.subarray(h, h + t), r = b.subarray(h + t); this.f = r.length ? [r] : []; this.n = r.length;
+      if (op === 8) { this.cod = t >= 2 ? c.readUInt16BE(0) : 1005; if (this.readyState === 1) { this.readyState = 2; this._manda(8, c.subarray(0, 2)) } this.s.end(); setTimeout(() => this.s.destroy(), 2000).unref(); return } if (op === 9) { this._manda(10, c); continue } if (op === 10) continue;
+      this.partes.push(c); if (fim) { const m = this.partes.length > 1 ? Buffer.concat(this.partes) : this.partes[0]; this.partes = []; this.onmessage?.({ data: m.toString('utf8') }); if (this.readyState !== 1) return }
+    }
+  }
+  _manda(op, d) { const n = d.length, h = Buffer.alloc((n < 126 ? 2 : n < 65536 ? 4 : 10) + 4), m = crypto.randomBytes(4); h[0] = 128 | op; if (n < 126) h[1] = 128 | n; else if (n < 65536) { h[1] = 254; h.writeUInt16BE(n, 2) } else { h[1] = 255; h.writeBigUInt64BE(BigInt(n), 2) } m.copy(h, h.length - 4); const c = Buffer.allocUnsafe(n); for (let i = 0; i < n; i++) c[i] = d[i] ^ m[i & 3]; try { this.s.write(Buffer.concat([h, c])) } catch { } }
+  send(t) { if (this.readyState === 1) this._manda(1, Buffer.from(t)) }
+  close(c = 1000) { if (this.readyState >= 2) return; if (this.readyState === 0) { this.q.destroy(); return this._fecha(1006) } this.readyState = 2; this.cod = c; const b = Buffer.alloc(2); b.writeUInt16BE(c, 0); this._manda(8, b); setTimeout(() => { this.s.destroy() }, 1500).unref(); this.s.end() }
+  _fecha(code) { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.({ code }) }
+}
+module.exports = { busca, pega, pacote, Soquete };
