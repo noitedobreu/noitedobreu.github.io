@@ -210,17 +210,17 @@ dialog{border:0;padding:0;background:#050403f7;color:var(--osso);max-width:none;
 
 <style>
 #baixar{position:relative;background:#050403;overflow:hidden}#baixar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:.42}#baixar::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#050403,#05040399 30%,#050403b0 70%,#050403)}#baixar .meio{position:relative;z-index:1}
-.bxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}.bx{padding:28px 28px 30px;display:flex;flex-direction:column;gap:16px}.bx h3{font-size:28px;color:var(--osso)}.bx p{color:var(--osso2);flex:1}.bx .bt{justify-content:center;width:100%;text-align:center}.bx ol{margin:0;padding-left:1.15em;color:var(--osso2);display:grid;gap:7px}.bx summary{cursor:pointer;color:var(--luz);padding:8px 0}.aviso{margin-top:20px;color:var(--luz);min-height:1.4em}
+.bxs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:36px}.bx{padding:28px 28px 30px;display:flex;flex-direction:column;gap:16px}.bx h3{font-size:28px;color:var(--osso)}.bx p{color:var(--osso2);flex:1}.bx .bt{justify-content:center;width:100%;text-align:center}.bx ol{margin:0;padding-left:1.15em;color:var(--osso2);display:grid;gap:7px}.bx summary{cursor:pointer;color:var(--luz);padding:8px 0}.aviso{margin-top:22px;color:var(--luz);font-size:21px}.aviso:empty{display:none}.bxs:has(details[open]){align-items:start}.aviso button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:4px;color:var(--osso)}.aviso button:focus-visible{outline:2px solid var(--luz);outline-offset:3px}#barra{height:12px;background:#0a0604;box-shadow:inset 0 0 0 1.4px var(--cobre2);padding:3px}#barra i{display:block;height:100%;width:0;background:linear-gradient(180deg,#ffd99a,#b8692a);transition:width .25s linear}#bpc span{font-variant-numeric:tabular-nums}
 @media(max-width:940px){.bxs{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="faixa" id="baixar"><img src="f/noiva.webp" alt="" loading="lazy">
  <div class="meio"><h2>Baixar o jogo</h2><p class="sub">Você baixa uma vez só. Quando sair versão nova, o jogo percebe ao abrir e baixa apenas o que mudou.</p>
-  <div class="bxs">
-   <div class="pl bx"><h3>Computador</h3><p>Windows 10 ou 11 de 64 bits, 4 GB de memória e uns 500 MB livres. No gráfico Baixo ele foi feito para rodar em PC fraco.</p><a class="pl bt x baixa" data-a="pc" href="#baixar"><span>Baixar o instalador<small id="tam-pc">Para Windows</small></span></a><details><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>Se aparecer uma tela azul do Windows, clique em Mais informações e depois em Executar assim mesmo. Ela aparece em jogo independente, que não tem a assinatura paga da Microsoft.</li><li>Clique em Instalar e pronto. O atalho fica na área de trabalho.</li></ol></details></div>
-   <div class="pl bx"><h3>Celular Android</h3><p>Android 7 ou mais novo e uns 100 MB livres. Joga deitado, com os botões na tela, e entra na mesma sala de quem está no PC.</p><a class="pl bt x baixa" data-a="cel" href="#baixar"><span>Baixar o aplicativo<small id="tam-cel">Arquivo APK</small></span></a><details><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>O Android vai pedir para permitir instalar apps desta fonte. Permita e volte.</li><li>Toque em Instalar.</li></ol></details></div>
-   <div class="pl bx"><h3>Play Store</h3><p>O jogo está indo para a loja do Google. Enquanto isso, baixe o aplicativo aqui do lado: é o mesmo jogo.</p><a class="pl bt" aria-disabled="true"><span>Em breve</span></a></div>
-  </div>
   <p class="aviso" id="aviso" role="status"></p>
+  <div class="bxs" id="bxs">
+   <div class="pl bx"><h3>Computador</h3><p>Windows 10 ou 11 de 64 bits, 4 GB de memória e uns 500 MB livres. No gráfico Baixo ele foi feito para rodar em PC fraco.</p><a class="pl bt x baixa" id="bpc" data-a="pc" href="#baixar"><span>Baixar o instalador<small id="tam-pc">Para Windows, 188 MB</small></span></a><div id="barra" role="progressbar" aria-label="Quanto já baixou" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div><details id="como-pc"><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>Se aparecer uma tela azul do Windows, clique em Mais informações e depois em Executar assim mesmo. Ela aparece em jogo independente, que não tem a assinatura paga da Microsoft.</li><li>Clique em Instalar e pronto. O atalho fica na área de trabalho.</li></ol></details></div>
+   <div class="pl bx"><h3>Celular Android</h3><p>Android 7 ou mais novo e uns 100 MB livres. Joga deitado, com os botões na tela, e entra na mesma sala de quem está no PC.</p><a class="pl bt x baixa" data-a="cel" href="#baixar"><span>Baixar o aplicativo<small id="tam-cel">Arquivo APK, 45 MB</small></span></a><details id="como-cel"><summary>Como instalar</summary><ol><li>Abra o arquivo que baixou.</li><li>O Android vai pedir para permitir instalar apps desta fonte. Permita e volte.</li><li>Toque em Instalar.</li></ol></details></div>
+   <div class="pl bx"><h3>Play Store</h3><p>Ainda não está na loja do Google. Enquanto isso, baixe o aplicativo aqui do lado: é o mesmo jogo.</p><a class="pl bt" aria-disabled="true"><span>Em breve</span></a></div>
+  </div>
  </div>
 </section>
 
@@ -234,20 +234,44 @@ footer{padding:50px max(5vw,18px) 60px;background:#0a0604;color:var(--osso2);fon
  <details><summary>Precisa de internet?</summary><p>Para jogar sozinho, não. Precisa de internet para jogar com os amigos e para baixar as atualizações.</p></details>
  <details><summary>Não consigo entrar na sala do meu amigo</summary><p>Fechem e abram o jogo, os dois, com internet: assim todo mundo fica na mesma versão. Se continuar, libere o jogo no firewall do Windows e confira o código de quatro letras.</p></details>
  <details><summary>É muito pesado para criança?</summary><p>Tem sangue, corpos, sustos de repente e luz piscando. Não é um jogo para criança. Nos ajustes existe uma opção que reduz flashes, tremores e sustos.</p></details>
- <details><summary>Achei um erro. Onde eu falo?</summary><p>No nosso <a href="https://discord.gg/nUWcuqCERK">Discord</a>. Manda uma foto da tela e diz a versão, que aparece no cantinho do menu.</p></details>
+ <details><summary>Achei um bug. Onde eu falo?</summary><p>No nosso <a href="https://discord.gg/nUWcuqCERK">Discord</a>. Manda uma foto da tela e diz a versão, que aparece no cantinho do menu.</p></details>
 </div></section>
 
 <footer><div class="meio"><img src="f/logo.webp" alt="Noite do Breu" loading="lazy" width="1000" height="457"><nav aria-label="Rodapé"><a href="https://discord.gg/nUWcuqCERK">Discord</a><a href="#baixar">Baixar</a><a href="privacidade.html">Privacidade</a></nav><p>Versão <span class="ver">10.2</span></p></div></footer>
 
 <script>
 {
-const NO_AR = false, BASE = 'https://github.com/noitedobreu/noitedobreu.github.io/releases/latest/download/', ARQ = { pc: 'Instalar.Noite.do.Breu.exe', cel: 'Noite.do.Breu.apk' };
+const ARQ = {"pc":{"n":"Instalar Noite do Breu.exe","t":188309730,"p":[["pc-c57d5f390d4e.bin",45000000,"c57d5f390d4e7610fa831ac951c3c747dae8184a8c8bca69ab0e2387050fc631"],["pc-69090cb6992c.bin",45000000,"69090cb6992cbe4a53361057b1d7095fa57f0faaa6a2a3b0fea8345af245626c"],["pc-7ab6a4f4714f.bin",45000000,"7ab6a4f4714fad5f6723b243306ffc604e6a03e99278b888e6091cd3f5b1a55a"],["pc-201b9c38a05a.bin",45000000,"201b9c38a05ae2c95bfe80d9440db23f2030af15377921da2a0b9822734a0d56"],["pc-4dbd46dc5441.bin",8309730,"4dbd46dc5441e8612f066b5cbc4e2e14674a753fb89639096738cfcd762c5bb2"]]},"cel":{"n":"Noite do Breu.apk","u":"noite-do-breu.apk","t":44963101}};
 const $ = i => document.getElementById(i), calmo = matchMedia('(prefers-reduced-motion:reduce)').matches, dedo = matchMedia('(pointer:coarse)').matches;
 // ---------- sons ----------
 let voz = null; const toca = (n, fim) => { voz?.pause(); voz = new Audio('s/' + n + '.mp3'); voz.onended = fim || null; voz.play().catch(() => fim?.()) }, efeito = (n, v = .6) => { const a = new Audio('s/' + n + '.mp3'); a.volume = v; a.play().catch(() => { }) };
 // ---------- baixar ----------
-for (const a of document.querySelectorAll('.baixa')) { if (NO_AR) a.href = BASE + ARQ[a.dataset.a]; else a.onclick = e => { e.preventDefault(); $('baixar').scrollIntoView(); $('aviso').textContent = 'Os arquivos entram aqui assim que o site for para o ar.' } }
-if (/Android/i.test(navigator.userAgent)) { const [p, c] = $('bt-topo').children; p.classList.remove('x'); c.classList.add('x'); $('bt-topo').prepend(c) }
+const cel = /Android/i.test(navigator.userAgent), maca = /iPhone|iPad|iPod/i.test(navigator.userAgent), aviso = (t, l) => { const p = $('aviso'); p.textContent = t; if (l) { const b = document.createElement('button'); b.textContent = l[0]; b.onclick = l[1]; p.append(' ', b) } };
+const MB = n => Math.round(n / 1e6), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+// o instalador vem em pedaços: três por vez, cada um conferido, e continua de onde parou se a internet cair
+const pedaco = async (p, anda) => {
+ for (let erro = 0; !p.ok;) try {
+  const r = await fetch(p.u, { cache: 'no-store', headers: p.n ? { Range: `bytes=${p.n}-` } : {} }); if (!r.ok) throw Error(r.status); if (p.n && r.status !== 206) { p.l = []; p.n = 0 }
+  for (const l = r.body.getReader(); ;) { const { done, value } = await l.read(); if (done) break; p.l.push(value); p.n += value.length; erro = 0; anda() }
+  if (p.n < p.t) throw Error('faltou'); const b = new Blob(p.l); if (hex(await crypto.subtle.digest('SHA-256', await b.arrayBuffer())) !== p.h) { p.l = []; p.n = 0; anda(); throw Error('veio errado') } p.l = [b]; p.ok = 1
+ } catch (e) { if (++erro > 4) throw e; await new Promise(f => setTimeout(f, erro * 1500)) }
+};
+let vindo = false; const P = (ARQ.pc?.p || []).map(([u, t, h]) => ({ u: 'baixar/' + u, t, h, l: [], n: 0 }));
+const guarda = () => { const a = document.createElement('a'); a.href = guarda.u ??= URL.createObjectURL(new Blob(P.flatMap(p => p.l), { type: 'application/octet-stream' })); a.download = ARQ.pc.n; document.body.append(a); a.click(); a.remove() };
+const instalador = async () => {
+ if (vindo) return; if (guarda.u) return guarda(); vindo = true; const b = $('bpc'), x = $('barra'), t = ARQ.pc.t, tx = b.querySelector('span').firstChild, anda = () => { const n = P.reduce((s, p) => s + p.n, 0), k = Math.min(99, Math.floor(n / t * 100)); x.firstChild.style.width = n / t * 100 + '%'; x.setAttribute('aria-valuenow', k); tx.data = `Baixando ${k}%`; $('tam-pc').textContent = `${MB(n)} de ${MB(t)} MB` };
+ x.hidden = false; b.setAttribute('aria-busy', 'true'); aviso('Deixe esta página aberta até terminar.'); anda();
+ try { const f = [...P]; await Promise.all([1, 2, 3].map(async () => { for (let p; p = f.shift();) await pedaco(p, anda) })); guarda(); tx.data = 'Baixar de novo'; $('tam-pc').textContent = ARQ.pc.n; aviso(`Pronto! O arquivo "${ARQ.pc.n}" está na sua pasta Downloads. Abra ele para instalar.`, ['Não apareceu? Clique aqui', guarda]); $('como-pc').open = true; efeito('cofre') }
+ catch { tx.data = 'Continuar baixando'; aviso('A internet falhou no meio. Clique em Continuar baixando: ele segue de onde parou.') } b.removeAttribute('aria-busy'); vindo = false
+};
+addEventListener('beforeunload', e => { if (vindo) e.preventDefault() });
+for (const a of document.querySelectorAll('.baixa')) { const k = a.dataset.a; if (k === 'cel' && ARQ.cel && !maca) { a.href = 'baixar/' + ARQ.cel.u; a.download = ARQ.cel.n } a.onclick = e => {
+ const vai = () => $('baixar').scrollIntoView({ behavior: calmo ? 'auto' : 'smooth' });
+ if (k === 'cel' && maca) { e.preventDefault(); vai(); return aviso('Ainda não tem versão para iPhone. Por enquanto, só Android e computador.') }
+ if (k === 'cel' && ARQ.cel) { $('como-cel').open = true; aviso(`Baixando "${ARQ.cel.n}". Quando terminar, abra o arquivo para instalar.`); return vai() }
+ e.preventDefault(); if (!a.id || cel || maca) vai(); if (!ARQ.pc) return aviso('Os arquivos entram aqui em instantes. Volte daqui a pouco.'); if (cel || maca) return aviso('Este é o arquivo do computador. Abra o site no PC para baixar.'); instalador() } }
+if (cel || maca) $('bxs').prepend($('bxs').children[1]);
+if (cel) { const [p, c] = $('bt-topo').children; p.classList.remove('x'); c.classList.add('x'); $('bt-topo').prepend(c) }
 // ---------- a lanterna do topo e a Noiva ----------
 const topo = $('topo'), facho = $('facho'), dica = $('dica'), F = ['c', 'e'].map(l => { const i = $(l === 'c' ? 'cla' : 'esc'); return [l, i, i.previousElementSibling] }), D = [dedo ? 'Arraste o dedo: ele é a sua lanterna.' : 'Mexa o mouse: ele é a sua lanterna.', 'Ela só anda quando você não está olhando.', 'Não tira a luz dela.', 'Agora não pisca.'];
 let q = 0, W = 0, H = 0, x = 0, y = 0, tx = 0, ty = 0, R = 260, mexeu = -1e9, fora = 0, ult = 0, vis = true, viva = false; dica.textContent = D[0];
