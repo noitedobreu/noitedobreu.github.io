@@ -1,0 +1,311 @@
+// Simulação da partida: roda só no aparelho do anfitrião. Os outros recebem o estado pronto.
+const MODES = [{ id: 'fuga', nome: 'Fuga', desc: 'Ache ferramentas e peças. Dá para sair pelo portão, de carro, pela cerca ou por um túnel.' }];
+// ver: até onde enxerga; ang: metade da abertura do olhar; rea: segundos olhando até perceber; faro: chance de rondar perto de alguém
+const DIFS = [{ nome: 'Leve', v: 3.3, ver: 6, mem: .9, ang: .65, rea: 1.2, luz: 1, faro: .12, puxa: 1.6, surdo: 11 }, { nome: 'Normal', v: 3.5, ver: 6.5, mem: 1.1, ang: .72, rea: 1, luz: 1.5, faro: .18, puxa: 2, surdo: 9 }, { nome: 'Difícil', v: 4.15, ver: 9.5, mem: 2, ang: .95, rea: .5, luz: 3, faro: .45, puxa: 4, surdo: 3.5 }];
+const PRECO = { comida: 10, gas: 15 }, UP = { marmita: 1, tanque: 2, pe: 4, gato: 8 }; const VIDAS = 3, NOITE = 300, INFEC = 240, NEED = 3, FX = { boost: 1, inv: 2, stun: 4, lit: 8, chase: 16, rev: 32, atk: 64, para: 128, apag: 256, teto: 512 };
+// bolsa de quatro espaços: 1 a 6 peças e alicate, 7 boneca, 10 em diante comida, 20 pilhas
+const tem = (a, v) => !!a.iv && a.iv.includes(v), cabe = a => a.iv.includes(0), NOME_IV = v => FERR[v] ? FERR[v].n : v === 20 ? 'as pilhas' : v >= 10 ? COMIDAS[v - 10].n : v === 7 ? 'a boneca' : LEVA[v - 1].n, ICO_IV = v => FERR[v] ? FERR[v].ic : v === 20 ? 'bateria' : v >= 10 ? 'comida' : v === 7 ? 'boneca' : LEVA[v - 1].ic, codigo = it => it.k === 'ferr' ? it.v : it.k === 'peca' ? it.v + 1 : it.k === 'comida' ? 10 + it.v : it.k === 'pilha' ? 20 : 7;
+const angDiff = (a, b) => { let d = (a - b) % 6.28318; if (d > 3.14159) d -= 6.28318; if (d < -3.14159) d += 6.28318; return d };
+const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+const dist = (a, b) => hyp(a.x - b.x, a.z - b.z);
+
+// velocidade usada pelo jogador local e conferida pelo mesmo cálculo em todos
+function speedOf(a, bits, S) {
+  if (a.fx & (FX.stun | FX.para) || a.st || a.hd >= 0) return 0;
+  if (a.k === 'm') { let v = 4.2 * MONS[a.mi].mult * (1 + (S.rage || 0)); if (bits & 2) v *= .45; if (a.fx & FX.lit) v *= .3; if (a.fx & FX.boost) v *= a.mi === 2 ? 2 : 1.15; if (a.fx & FX.atk) v *= .35; return v }
+  let v = bits & 2 ? 1.4 : bits & 1 ? 4.65 : 2.75; if (a.fx & FX.boost) v *= 1.25; return v;
+}
+// o olhar de quem joga: uma linha que sai dos olhos. 'erro' diz a que distância ela passa de uma caixa (centro, metades, giro)
+class Olhar {
+  constructor(w, a) { this.w = w; this.lg = a.lg; this.x = a.x; this.z = a.z; this.y = a.bits & 2 ? 1.02 : 1.58; const c = Math.cos(a.pit || 0); this.dx = -Math.sin(a.yaw) * c; this.dy = Math.sin(a.pit || 0); this.dz = -Math.cos(a.yaw) * c }
+  erro(q) { const [X, Y, Z, hx, hy, hz, ry = 0] = q, c = Math.cos(ry), s = Math.sin(ry); let m = 9, t = 0; for (let k = .1; k < 2.9; k += .07) { const px = this.x + this.dx * k - X, py = this.y + this.dy * k - Y, pz = this.z + this.dz * k - Z, a = Math.max(0, Math.abs(px * c - pz * s) - hx), b = Math.max(0, Math.abs(py) - hy), e = Math.max(0, Math.abs(px * s + pz * c) - hz), d = Math.sqrt(a * a + b * b + e * e); if (d < m - 1e-4) { m = d; t = k } if (!d) break } return [m, t] }
+  livre(x, z, folga) { if (this.lg) return true; const d = hyp(x - this.x, z - this.z), n = Math.ceil((d - folga) / .16); for (let i = 1; i < n; i++) { const k = this.w.at(Math.floor(lerp(this.x, x, i * .16 / d)), Math.floor(lerp(this.z, z, i * .16 / d))); if (k === 1 || k === 3 || k > 4) return false } return true }
+}
+// a folha de uma porta aberta, onde ela está de verdade: [centro x, z, giro]
+const folhaAberta = (d, i, e = 1) => { const s = i ? 1 : -1, an = d.lado * d.ab[i] * e * (i ? 1 : -1), r0 = d.v ? Math.PI / 2 : 0, c0 = Math.cos(r0), s0 = Math.sin(r0), gx = d.x + (d.v ? .575 * d.lado : 0), gz = d.z + (d.v ? 0 : .575 * d.lado), hx = gx + s * .95 * c0, hz = gz - s * .95 * s0, r = r0 + an, k = -s * .47; return [hx + Math.cos(r) * k, hz - Math.sin(r) * k, r] };
+// o que está ao alcance da mão. Quem joga precisa olhar para a coisa; bots e bichos só precisam estar perto
+function findTarget(w, S, a) {
+  if (a.st) return null; const m = w.cfg.mode; let best = null, bd = 1e9; const ol = a.hu !== false && a.k !== 'm' && a.hd < 0 ? new Olhar(w, a) : null, fixo = a.fixa || a._f;
+  const T = TEMAS[w.cfg.map], c = (key, label, x, y, z, r, dur, pri = 0, cx, tol = .2, folga = .6) => {
+    const d = hyp(x - a.x, z - a.z); if (!ol) { if (d < r && d - pri < bd) { bd = d - pri; best = { key, label, x, y, z, dur } } return }
+    const f = key === fixo; if (d >= r + (f ? .5 : .25)) return; const [e, t] = ol.erro(cx || [x, y, z, .1, .1, .1]); if (e > tol + (f ? .5 : 0)) return; if (d > folga && !ol.livre(x, z, folga)) return;
+    const v = e * 2.4 + t * .4 - pri * .55 - (f ? .3 : 0); if (v < bd) { bd = v; best = { key, label, x, y, z, dur } } };
+  if (a.hd >= 0) return { key: 'sair', label: 'Sair do esconderijo', x: a.x, y: 1.2, z: a.z, dur: 0 };
+  if (a.k === 'm') { if (a.fx & FX.stun) return null; w.hides.forEach((h, i) => c('abrir' + i, h.perua ? 'Abrir a perua' : h.moita ? 'Vasculhar a moita' : h.cama ? 'Olhar embaixo da cama' : 'Abrir o armário', h.x, 1.1, h.z, 1.7, .9)); w.doors.forEach((d, i) => { if (S.doors[i] < 2 && !d.sec) c('folha' + i, S.doors[i] ? 'Fechar a porta' : 'Arrombar a porta', d.x, 1.2, d.z, 1.75, S.doors[i] ? 0 : .5, -.3) }); return best }
+  if (a.lg) { // no fundo do poço ou em cima da caixa d'água
+    if (a.el < 1) return null; const q = a.lg === 1 ? w.poco : w.caixaA, [nx, nz] = q.n; S.items.forEach((it, i) => { if (it.s || it.lg !== a.lg) return; const lv = /comida|peca|ferr$/.test(it.k) || it.k === 'pilha'; c('it' + i, lv && !cabe(a) ? 'Bolsa cheia. Aperte G para soltar algo' : 'Pegar ' + (it.k === 'comida' ? COMIDAS[it.v].n : it.k === 'grana' ? it.v + ' reais' : it.k === 'pilha' ? 'as pilhas' : it.k === 'peca' ? LEVA[it.v].n : it.k === 'ferr' ? FERR[it.v].n : 'isso'), it.x, it.y, it.z, 1.9, lv && !cabe(a) ? 1e9 : 0, .8, null, .3) });
+    if (a.lg === 1) c('luv', 'Subir pela corda', q.x, 1.4, q.z, 1.9, 0, 0, [q.x, 1.2, q.z, .10, 1.4, .10], .22); else c('luv', 'Descer a escada', q.x + nx * 1.95, .8, q.z + nz * 1.95, 1.3, 0, 0, [q.x + nx * 1.95, .7, q.z + nz * 1.95, .35, .75, .35], .3); return best;
+  }
+  for (const b of S.acts) if (b.k === 's' && b.st === 1 && b.id !== a.id) c('rev' + b.id, 'Levantar ' + b.name, b.x, .4, b.z, 1.7, 3.2, 2, [b.x, .35, b.z, .7, .35, .7], .35);
+  const gente = a.hu !== false; S.items.forEach((it, i) => { if (it.s || it.lg || Math.abs(it.x - a.x) > 2.4 || Math.abs(it.z - a.z) > 2.4 || it.g !== undefined && !it.mv && S.gav[it.g] !== it.gk + 1 || it.c !== undefined && !it.mv && !(S.tra >> it.c & 1) || it.cf && !it.mv && !S.cf) return; const lv = /comida|peca|ferr$/.test(it.k) || it.k === 'pilha' && gente; if (lv && gente && !cabe(a)) c('it' + i, 'Bolsa cheia. Aperte G para soltar algo', it.x, it.y, it.z, 1.6, 1e9, .4); else if (it.k === 'comida') { if (gente) c('it' + i, 'Pegar ' + COMIDAS[it.v].n, it.x, it.y, it.z, 1.7, 0, .7) } else if (it.k === 'grana') { if (gente) c('it' + i, `Pegar ${it.v} reais`, it.x, it.y, it.z, 1.7, 0, .7) } else if (it.k === 'pilha') { if (gente || a.bat < 92 && it.g === undefined) c('it' + i, 'Pegar as pilhas', it.x, it.y, it.z, 1.7, 0, it.g === undefined ? 0 : .7) } else if (it.k === 'chave') c('it' + i, `Pegar ${w.cfg.map === 1 ? 'o cartão' : 'a chave'}: ${it.nome}`, it.x, it.y, it.z, 1.8, 0, .6); else if (it.k === 'boneca') { if (cabe(a)) c('it' + i, 'Pegar a boneca', it.x, it.y, it.z, 1.7, 0, .5) } else if (it.k === 'ferrugem') { if (gente) c('it' + i, 'Pegar a chave enferrujada', it.x, it.y, it.z, 1.8, 0, .9) } else if (it.k === 'peca') { if (gente) c('it' + i, 'Pegar ' + LEVA[it.v].n, it.x, it.y, it.z, 1.8, 0, .6) } else if (it.k === 'ferr' && gente) c('it' + i, 'Pegar ' + FERR[it.v].n, it.x, it.y, it.z, 1.8, 0, .8) });
+  if (gente) alvosTranca(w, S, a, c); if (gente) alvosSegredo(w, S, a, c);
+  w.ger.forEach((q, i) => { if (S.ger[i] < 1) c('ger' + i, 'Ligar o gerador', q.x + q.nx * .45, .6, q.z + q.nz * .45, 1.7, gente ? 8 : 15, .2, [q.x, .6, q.z, .6, .62, .6], .16, .9) });
+  if (w.carro) { const C = w.carro, vx = Math.sin(C.ry), vz = Math.cos(C.ry), k = clamp((a.x - C.x) * vx + (a.z - C.z) * vz, -1.9, 1.9), X = C.x + vx * k, Z = C.z + vz * k, cx = [C.x, .75, C.z, .95, .75, 2.2, C.ry], ce = (l, r, d, p) => c('carro', l, X, .9, Z, r, d, p, cx, .2, 2), q = [0, 1, 2, 3, 4].filter(i => !(S.car >> i & 1)).length, pc = gente && a.iv.find(v => v > 0 && v < 6); if (S.on) ce('Entrar no carro e fugir', 2, .6, 1.5); else if (!gente) { } else if (!q) ce(S.ten ? 'Tentar a partida de novo' : 'Dar a partida', 2, 3, 1.5); else if (pc) ce('Colocar ' + PCARRO[pc - 1].n, 2, 2.4, 1.5); else ce(q > 3 ? `Carro quebrado. Faltam ${q} peças` : 'Carro quebrado. Falta ' + [0, 1, 2, 3, 4].filter(i => !(S.car >> i & 1)).map(i => PCARRO[i].n).join(', ').replace(/, ([^,]*)$/, ' e $1'), 1.9, 1e9, -.6) }
+  if (w.cerca) { const F = w.cerca, X = F.x + F.nx * .55, Z = F.z + F.nz * .55, cx = [F.x + F.nx * .2, .85, F.z + F.nz * .2, .8, .9, .35, Math.atan2(F.nx, F.nz)]; if (S.cer >= 1) c('cer', 'Passar pelo buraco e fugir', X, .6, Z, 1.9, 1.3, 1.5, cx, .25, .8); else if (gente) { if (tem(a, 6) && tem(a, 27)) c('cer', 'Cortar a cerca', X, .8, Z, 1.9, 11, 1.5, cx, .25, .8); else c('cer', tem(a, 6) ? 'A cerca dá choque. Faltam as luvas de borracha' : tem(a, 27) ? 'Cerca elétrica. Falta o alicate' : 'Cerca elétrica. Faltam o alicate e as luvas', X, .8, Z, 1.7, 1e9, -.5, cx, .1, .8) } }
+  if (gente && w.poco && w.gPoco !== undefined) { const q = w.poco, cx = [q.x, .45, q.z, .95, .50, .95]; if (S.pc) c('desce', 'Descer no poço', q.x, .8, q.z, 2.0, 0, .3, cx, .15, 1.6); else c('poc', tem(a, 30) ? 'Amarrar a corda no poço' : 'Poço fundo. Falta uma corda para descer', q.x, .8, q.z, 2.0, tem(a, 30) ? 3 : 1e9, tem(a, 30) ? .5 : -.2, cx, .15, 1.6) }
+  if (gente && w.caixaA?.n) { const q = w.caixaA, [nx, nz] = q.n, X = q.x + nx * 2.02, Z = q.z + nz * 2.02; c('sobe', 'Subir na caixa d’água', X, 1.4, Z, 1.6, 0, .3, [X, 1.5, Z, .30, 1.5, .30], .12, .9) }
+  if (gente && w.tunel && hyp(w.tunel.x - a.x, w.tunel.z - a.z) < 2) { const h = S.keys & 8, tb = [256, 512].filter(b => !(S.por & b)).length; if (tb) c('tunt', tem(a, 21) ? 'Arrancar a tábua do alçapão' : 'Alçapão pregado com tábuas. Falta o pé de cabra', w.tunel.x, .1, w.tunel.z, 1.5, tem(a, 21) ? 1.8 : 1e9, .3, [w.tunel.x, .1, w.tunel.z, .6, .14, .6], .25); else c('tun', S.tun ? 'Descer pelo túnel e fugir' : h ? 'Abrir o alçapão' : 'Alçapão trancado. Falta a chave enferrujada', w.tunel.x, .1, w.tunel.z, 1.5, S.tun ? 1.4 : h ? 3 : 1e9, h ? .5 : -.4, [w.tunel.x, .1, w.tunel.z, .55, .12, .55], .25) }
+  if (gente && w.monitor) { const q = w.monitor; c('mon', S.pow ? 'Ver as câmeras' : 'Câmeras sem energia. Ligue um gerador', q.x + q.nx * .4, 1.1, q.z + q.nz * .4, 1.6, S.pow ? 0 : 1e9, S.pow ? .3 : -.3, [q.x, 1.1, q.z, .75, .5, .5, Math.atan2(q.nx, q.nz)], .15, .9) }
+  if (gente) { w.gav.forEach((q, i) => { const n = S.gav[i]; c('gav' + i, ['Abrir a gaveta de cima', 'Abrir a gaveta do meio', 'Abrir a gaveta de baixo', 'Fechar a gaveta'][n], q.x + q.nx * .45, [.72, .46, .22, .22][n], q.z + q.nz * .45, 1.5, 0, 0, [q.x + q.nx * (n ? .16 : .02), .45, q.z + q.nz * (n ? .16 : .02), .47, .46, n ? .4 : .27, q.ry], .1, .8) }); const V = w.venda; if (V) { const f = a.fo < 75 || a.bat > 80 ? 'comida' : 'gas', p = PRECO[f], t = (a.gr | 0) >= p; c('loja', t ? (f === 'comida' ? `Comprar um lanche: ${p} reais` : `Comprar pilhas: ${p} reais`) : `${f === 'comida' ? 'Lanche' : 'Pilhas'}: ${p} reais. Você tem ${a.gr | 0}`, V.x + V.nx * .3, 1.05, V.z + V.nz * .3, 1.9, t ? .5 : 1e9, t ? .3 : -.2, [V.x, 1, V.z, 1, .95, .4, V.ry], .15, 1) } }
+  w.doors.forEach((d, i) => { const q = S.doors[i], tb = d.lock !== undefined && w.locks[d.lock].tab, h = tb ? tem(a, 21) : S.keys >> d.lock & 1; if (Math.abs(d.x - a.x) > 2.8 || Math.abs(d.z - a.z) > 2.8) return; const dn = !d.sec && ((d.v ? a.x - d.x : a.z - d.z) * d.lado > 0), px = d.x + (dn && d.v ? .575 * d.lado : 0), pz = d.z + (dn && !d.v ? .575 * d.lado : 0), cx = [d.x + (d.v && !d.sec ? .575 * d.lado : 0), 1.12, d.z + (d.v || d.sec ? 0 : .575 * d.lado), .97, 1.12, .1, d.v ? Math.PI / 2 : 0], fo = .85; if (d.sec) { if (!q && gente) c('folha' + i, 'Empurrar a estante', d.x, 1.2, d.z, 1.7, 1.2, .2, [d.x, 1.1, d.z, .97, 1.1, .3, d.v ? Math.PI / 2 : 0], .1, fo) } else if (q === 2 && tb) { if (gente) c('folha' + i, h ? `Arrancar a tábua (${3 - S.tbd})` : 'Porta pregada com tábuas. Falta o pé de cabra', d.x, 1.2, d.z, 1.6, h ? 1.9 : 1e9, h ? .3 : -.1, d.v ? [d.x - .56 * d.lado, 1.12, d.z, .97, 1.12, .12, Math.PI / 2] : [d.x, 1.12, d.z - .56 * d.lado, .97, 1.12, .12], .1, fo) } else if (q === 2 && !h && a.up & UP.pe) c('folha' + i, `Arrebentar o cadeado com o grifo: ${w.locks[d.lock].nome}`, px, 1.2, pz, 1.6, 4, .3, cx, .1, fo); else if (q === 2) c('folha' + i, h ? `Destrancar: ${w.locks[d.lock].nome}` : `Trancada. Falta ${w.cfg.map === 1 ? 'o cartão' : 'a chave'}: ${w.locks[d.lock].nome}`, px, 1.2, pz, 1.6, h ? 1.1 : 1e9, h ? .3 : -.1, cx, .1, fo); else if (!ol || !q) c('folha' + i, q ? 'Fechar a porta' : 'Abrir a porta', px, 1.2, pz, 1.6, 0, q ? -.5 : .1, cx, .1, fo); else { for (const k of [0, 1]) { const [X, Z, r] = folhaAberta(d, k); c('folha' + i, 'Fechar a porta', X, 1.1, Z, 1.75, 0, 0, [X, 1.12, Z, .47, 1.12, .05, r], .08, .5) } const v = a.vx === undefined ? 0 : (d.x - a.x) * a.vx + (d.z - a.z) * a.vz, l = hyp(d.x - a.x, d.z - a.z); if (l > .75 && v < l * .5) c('folha' + i, 'Fechar a porta', d.x, 1.2, d.z, 1.6, 0, -1.6, [d.x, 1.1, d.z, .8, 1, .3, d.v ? Math.PI / 2 : 0], .02, fo) } });
+  if (!S.open) alvosPortao(w, S, a, c, gente);
+  if (gente && S.cx) S.cx.forEach((q, i) => c('cx' + i, q.on ? 'Fechar a caixinha' : 'Fechar a caixinha antes que toque', q.x, .1, q.z, 1.5, .8, .5, [q.x, .14, q.z, .16, .16, .16], .35));
+  if (m === 1 && tem(a, 7)) c('altar', 'Queimar a boneca', w.altar[0] + .5, .8, w.altar[1] + .5, 2, 2.2, 1);
+  if (m === 2) w.candles.forEach((p, i) => { if (!(S.cand & 1 << i)) c('vela' + i, 'Acender o círculo de velas', p[0] + .5, .2, p[1] + .5, 1.8, 2.2) });
+  w.hides.forEach((h, i) => { if (!S.acts.some(b => b.hd === i)) c('esc' + i, h.perua ? 'Esconder na perua' : h.cama ? 'Esconder embaixo da cama' : h.moita ? 'Esconder na moita' : 'Esconder no armário', h.x, h.cama ? .4 : h.moita ? .8 : 1.1, h.z, h.cama ? 1.6 : 1.45, 0, -.45, h.cama ? [h.x, .4, h.z, .95, .42, .5, Math.atan2(h.nx, h.nz)] : h.moita ? [h.x, .75, h.z, .7, .8, .7] : [h.x, 1.05, h.z, .5, 1.06, .46, Math.atan2(h.nx, h.nz)], .1, .9) });
+  return best;
+}
+
+// o que dá para fazer no portão: tábuas, corrente e o motor
+const PMOT = [[23, 16, 'o fusível'], [24, 32, 'a engrenagem'], [25, 64, 'a correia'], [26, 128, 'a manivela']];
+function alvosPortao(w, S, a, c, gente) {
+  const g = w.gateP, q = w.motorP, bx = [g.x, 1.25, g.z, 1.7, 1.25, .3, g.ry], mx = [q.x, 1.12, q.z, .42, .5, .22, g.ry], pr = (S.por & 255) === 255 && S.pow >= NEED; if (pr) { c('pmot', 'Girar a manivela', q.x, 1.1, q.z, 1.9, gente ? 8 : 14, 1.2, mx, .25, 1.2); return } if (!gente) return;
+  const tb = [1, 2, 4].filter(b => !(S.por & b)).length; if (tb) c('ptab', tem(a, 21) ? `Arrancar a tábua (${tb})` : 'Portão pregado com tábuas. Falta o pé de cabra', g.x, 1.2, g.z, 2.1, tem(a, 21) ? 2.2 : 1e9, .2, bx, .15, 1.4); else if (!(S.por & 8)) c('ptab', tem(a, 22) ? 'Abrir o cadeado' : 'Corrente no portão. Falta a chave do cadeado', g.x, 1.2, g.z, 2.1, tem(a, 22) ? 1.6 : 1e9, .2, bx, .15, 1.4); else c('ptab', 'O portão abre pelo motor, ali do lado', g.x, 1.2, g.z, 1.9, 1e9, -.6, bx, .05, 1.4);
+  const fal = PMOT.filter(p => !(S.por & p[1])), p = fal.find(p => tem(a, p[0])); if (p) c('pmot', 'Colocar ' + p[2], q.x, 1.1, q.z, 1.9, 1.7, .6, mx, .25, 1.2); else if (fal.length) c('pmot', fal.length > 2 ? `Motor do portão. Faltam ${fal.length} peças` : 'Motor do portão. Falta ' + fal.map(p => p[2]).join(' e '), q.x, 1.1, q.z, 1.8, 1e9, .1, mx, .2, 1.2); else if (S.pow < NEED) c('pmot', `Motor sem energia. ${NEED - S.pow === 1 ? 'Falta 1 gerador' : `Faltam ${NEED - S.pow} geradores`}`, q.x, 1.1, q.z, 1.8, 1e9, .1, mx, .2, 1.2); else c('pmot', tb ? 'Tire as tábuas do portão primeiro' : 'Tire a corrente do portão primeiro', q.x, 1.1, q.z, 1.8, 1e9, .1, mx, .2, 1.2);
+}
+// grades, armários de vidro e caixotes
+function alvosTranca(w, S, a, c) { w.tran.forEach((q, i) => { if (S.tra >> i & 1 || Math.abs(q.x - a.x) > 2.4 || Math.abs(q.z - a.z) > 2.4) return; const T = TRAN[q.t], h = tem(a, T.f); c('tra' + i, h ? T.a : T.q, q.x + q.nx * .1, q.y, q.z + q.nz * .1, 1.75, h ? T.t : 1e9, h ? .4 : 0, [q.x, q.y, q.z, ...q.cx, Math.atan2(q.nx, q.nz)], .12, .75) }) }
+
+class Sim {
+  constructor(cfg, w) {
+    this.cfg = cfg; this.w = w; this.D = DIFS[cfg.dif]; this.evn = 0; this.in = {}; this.noise = []; this.r = Math.random;
+    const S = this.S = { ph: 0, t: 0, acts: [], items: w.items.map(i => ({ s: 0, ...i })), pow: 0, gate: 0, open: 0, keys: 0, ger: w.ger.map(() => 0), car: 0, on: 0, tun: 0, cer: 0, por: 0, tra: 0, ten: 0, gir: 0, tbd: 0, pc: 0, perigo: 0, cf: 0, fk: -1, fe: 0, fq: 0, ft: 0, fa: 0, ap: 0, lz: 7, gav: w.gav.map(() => 0), doors: w.doors.map(d => d.ini), dl: w.doors.map(d => d.sd0 | 0), rage: 0, zones: [], cx: [], cand: 0, ev: [], res: null };
+    const sv = cfg.ro.filter(r => r.k === 's').length;
+    cfg.ro.forEach((r, i) => this.add(r, r.k === 'm' ? w.mspawn : w.spawn, i, sv)); if (cfg.ro.some(r => r.k === 'm' && r.mi === 3)) for (let i = 0; i < 40 && S.cx.length < 2; i++) { const f = w.free[Math.random() * w.free.length | 0]; this.caixa(f % W + .5, (f / W | 0) + .5, 12) }
+  }
+  add(r, sp, i, sv = 9) {
+    const n = this.w.nearFree(sp[0] + .5 + ((i * 1.3) % 3 - 1), sp[1] + .5 + ((i * .8) % 2.4));
+    const a = { id: r.id, k: r.k, c: r.c | 0, mi: r.mi | 0, st: 0, x: n[0], z: n[1], yaw: yawTo(sp[2] || 0, sp[3] || 1), pit: 0, bits: r.k === 's' ? 4 : 0, bat: 100, iv: [0, 0, 0, 0], sl: 0, hd: -1, pr: 0, cd: r.k === 'm' ? 8 : 3, fx: 0, lives: r.k === 's' && this.cfg.mode !== 4 ? VIDAS : 0, fo: 100, gr: 0, up: r.up | 0, tm: 0, tp: [0, 0, 0], name: r.name, peer: r.peer, hu: !!r.hu, lg: 0, el: 0, T: { grito: 0, stun: 0, boost: 0, inv: 0, rev: 0, atk: 0, lit: 0, para: 0, apag: 0 }, sp: 0, ai: { m: 'pat', mem: 0, th: Math.random() * .3 } };
+    this.S.acts.push(a); return a;
+  }
+  porta(i, s, a, forte) { const S = this.S, w = this.w, d = w.doors[i]; if (S.doors[i] === s) return; if (s === 0 && S.acts.some(b => !b.st && b.hd < 0 && Math.abs(b.x - d.x) < (d.v ? .85 : 1.3) && Math.abs(b.z - d.z) < (d.v ? 1.3 : .85))) return; const fo = forte ? 2 : a && a.bits & 1 ? 1 : 0; // abre para longe de quem empurra
+    S.dl[i] = (s === 1 && !(d.t > .02) ? a ? (d.v ? a.x - d.x : a.z - d.z) * (d.lado || 1) > 0 ? 0 : 1 : d.abB && Math.min(...d.abB) > 2.5 ? 1 : 0 : S.dl[i] & 1) | fo << 1; S.doors[i] = s; w.setDoor(i, s, false, S.dl[i]); this.ev(forte ? 'arromba' : s ? 'abre' : 'fecha', d.x, d.z, a?.id || 0, s || d.sec ? 0 : Math.round(84 / (d.vel || 2.5))); if (a && a.k === 's') this.noise.push([d.x, d.z, 6, a.id]) }
+  destranca(l, a) { const w = this.w; w.doors.forEach((d, i) => { if (d.lock === l && this.S.doors[i] === 2) { this.S.doors[i] = 0; w.setDoor(i, 0) } }); this.ev('destranca', a.x, a.z, a.id, l) }
+  ev(ty, x, z, a = 0, b = 0) { this.S.ev.push([++this.evn, ty, +x.toFixed(1), +z.toFixed(1), a, b]); if (this.S.ev.length > 9) this.S.ev.shift() }
+  setPos(a, x, z) { a.x = x; a.z = z; a.tp = [a.tp[0] + 1, +x.toFixed(2), +z.toFixed(2)]; a.ai.path = null }
+  sabe(a, i, n) { return hyp(i.x - a.x, i.z - a.z) < 12 || this.S.t > 100 + n * 28 }
+  act(id) { return this.S.acts.find(a => a.id === id) }
+
+  step(dt) {
+    const S = this.S, w = this.w; if (S.ph) return; S.t += dt; this.noise = this.nq || []; this.nq = [];
+    for (const z of S.zones) z.t -= dt; S.zones = S.zones.filter(z => z.t > 0);
+    for (const a of S.acts) {
+      const T = a.T, px = a.x, pz = a.z; for (const k in T) T[k] = Math.max(0, T[k] - dt); a.cd = Math.max(0, a.cd - dt);
+      if (a.st === 1) { a.tm -= dt; if (a.tm <= 0) { a.st = 2; this.ev('morreu', a.x, a.z, a.id) } }
+      const I = this.in[a.id]; let use = false, ab = false, atk = false;
+      if (a.hu && I) {
+        if (I.tpa >= a.tp[0] && !a.st && a.hd < 0) { a.x = I.x; a.z = I.z; if (a.lg && I.lg === a.lg) { const e = clamp(+I.el || 0, 0, 1); if (e <= 0 && S.t - (a._lt || 0) > .25) { const p = w.caminho(a.lg, 0), n = w.nearFree(p.x, p.z); a.lg = 0; a.el = a._el = 0; this.setPos(a, ...n) } else { a.el = Math.max(e, .001); a._el = e } } } a.yaw = I.yaw; a.pit = I.pit; a.bits = I.bits; use = !!(I.bits & 8);
+        if (I.ab !== a._ab) { if (a._ab !== undefined) ab = true; a._ab = I.ab } if (I.dr !== a._dr) { if (a._dr !== undefined && I.dr !== undefined) this.solta(a); a._dr = I.dr } if (a.k === 's') { a.sl = I.sl & 3; if (I.us !== a._us) { if (a._us !== undefined && I.us !== undefined) this.usa(a); a._us = I.us } } if (I.gt !== a._gt) { if (a._gt !== undefined && I.gt !== undefined && a.k === 's') this.grita(a); a._gt = I.gt } if (I.at !== a._at) { if (a._at !== undefined) atk = true; a._at = I.at }
+      } else if (!a.hu && !a.st) { if (a.k === 'm') this.monster(a, dt); else use = this.bot(a, dt) }
+      a.sp = lerp(a.sp, Math.min(12, hyp(a.x - px, a.z - pz) / dt), Math.min(1, dt * 8));
+      if (a.hu && a.bits & 16 && !a.st && (a._voz = (a._voz || 0) - dt) <= 0) { a._voz = .45; this.noise.push([a.x, a.z, a.hd >= 0 ? 6 : 9, a.id]) }
+      if (a.st) { a.pr = 0; continue }
+      if (a.k === 's') { if (a.bits & 4 && a.hd < 0) { a.bat -= dt * (a.up & UP.tanque ? .19 : .30); if (a.bat <= 0) { a.bat = 0; a.bits &= ~4 } } if (a.hu) a.fo = Math.max(0, a.fo - dt * (a.sp > 3.4 ? .3 : .14) * (a.up & UP.marmita ? .5 : 1)); const f = (T.inv ? 0 : 1) * (a.up & UP.gato ? .65 : 1); if (a.lg) { } else if (a.sp > 3.4) this.noise.push([a.x, a.z, 7 * f, a.id]); else if (a.sp > 1.6) this.noise.push([a.x, a.z, 2.2 * f, a.id]) }
+      if (a.lg === 1 && a.el >= 1) this.molhado(a, dt); else a.wt = 0;
+      if (ab && !T.stun && a.hd < 0 && !a.lg) this.ability(a);
+      this.interact(a, use, dt);
+      if (a.k === 'm' && a.hu && atk && !T.stun && !T.atk && S.t > 6) { T.atk = .9; this.ev('golpe', a.x, a.z, a.id); let v = null, bd = 2.15; for (const b of S.acts) if (b.k === 's' && !b.st && b.hd < 0) { const d = dist(a, b); if (d < bd && Math.abs(angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw)) < 1 && w.see(a.x, a.z, b.x, b.z) && !this.safe(b)) { v = b; bd = d } } if (v) this.cap(v, a) }
+    }
+    for (const a of S.acts) if (!a.hu && !a.st && a.hd < 0) for (const b of S.acts) { // ninguém entra dentro de ninguém
+      if (b === a || b.st || b.hd >= 0 || a.k !== b.k) continue; const q = a.k === 'm' ? 1.15 : .62; let dx = a.x - b.x, dz = a.z - b.z, d = hyp(dx, dz); if (d >= q) continue; if (d < .01) { dx = Math.sin(a.id * 2.4); dz = Math.cos(a.id * 2.4); d = 1 } const k = Math.min(q - Math.min(d, q), dt * 2.6) * (b.hu ? 1 : .5); a.x += dx / d * k; a.z += dz / d * k; w.collide(a, a.k === 'm' ? .45 : .3)
+    }
+    // luz da lanterna em cima dos monstros
+    for (const m of S.acts) if (m.k === 'm') {
+      const lit = S.acts.some(a => a.k === 's' && !a.st && a.hd < 0 && a.bits & 4 && dist(a, m) < 7.5 && Math.abs(angDiff(yawTo(m.x - a.x, m.z - a.z), a.yaw)) < .5 && w.see(a.x, a.z, m.x, m.z));
+      if (lit && m.mi === 4) m.T.lit = .25; if (m.mi === 0 && this.vigiada(m)) m.T.para = .12;
+      for (const z of S.zones) { const dx = m.x - z.x, dz = m.z - z.z, d = hyp(dx, dz) || .01, q = z.r + .45; if (d < q && !m.hu) { m.x = z.x + dx / d * q; m.z = z.z + dz / d * q; w.collide(m, .45) } }
+    }
+    for (const a of S.acts) { const T = a.T; a.fx = (T.boost ? 1 : 0) | (T.inv ? 2 : 0) | (T.stun ? 4 : 0) | (T.lit ? 8 : 0) | (a.ai.m === 'chase' && !a.hu ? 16 : 0) | (T.rev ? 32 : 0) | (T.atk ? 64 : 0) | (T.para ? 128 : 0) | (T.apag ? 256 : 0) | (a.k === 'm' && !a.hu && a.ai.teto ? 512 : 0) }
+    this.rules(dt);
+  }
+  // a Noiva está na vista de alguém? No escuro, só de pertinho
+  vigiada(m) { return this.S.acts.some(a => { if (a.k !== 's' || a.st || a.hd >= 0) return false; const d = dist(a, m); if (d > (a.T.apag ? 2.2 : a.bits & 4 ? 14 : 5)) return false; return Math.abs(angDiff(yawTo(m.x - a.x, m.z - a.z), a.yaw)) < .9 && this.w.see(a.x, a.z, m.x, m.z) }) }
+  // caixinha de música do Guizo
+  caixa(x, z, longe = 7) { const S = this.S, w = this.w; if (S.cx.length >= [3, 4, 6][this.cfg.dif] || w.solid(x, z) || S.cx.some(q => hyp(q.x - x, q.z - z) < 7) || hyp(w.spawn[0] - x, w.spawn[1] - z) < longe || w.doors.some(d => hyp(d.x - x, d.z - z) < 1.2)) return false; S.cx.push({ x, z, on: 0, t: 0 }); return true }
+  poe(a, v) { let i = a.iv[a.sl] ? a.iv.indexOf(0) : a.sl; if (i < 0) return; a.iv[i] = v }
+  gasta(a, v) { const i = a.iv.indexOf(v); if (i >= 0) a.iv[i] = 0; const it = this.S.items.find(i => i.s === 1 && i.by === a.id && codigo(i) === v); if (it) it.s = 2 }
+  usa(a) { const v = a.iv[a.sl]; if (a.st || v < 10 || v > 20) return; if (v === 20) { if (a.bat > 88) return; a.bat = Math.min(100, a.bat + 80); this.ev('pilha', a.x, a.z, a.id) } else { if (a.fo > 92) return; a.fo = Math.min(100, a.fo + COMIDAS[v - 10].v); this.ev('comeu', a.x, a.z, a.id, v - 10) } this.gasta(a, v) }
+  safe(b) { return this.S.zones.some(z => hyp(b.x - z.x, b.z - z.z) < z.r + .1) }
+
+  interact(a, use, dt) {
+    const S = this.S, w = this.w, t = use ? findTarget(w, S, a) : null; if (!use) { a._used = false; a.pr = 0; a._k = a._f = null; return } if (t && t.dur) a._f = t.key;
+    if (!t || a._used) { a.pr = 0; return }
+    if (t.key.startsWith('ger')) { const n = +t.key.slice(3), q = w.ger[n]; S.ger[n] = Math.min(1, S.ger[n] + dt / t.dur); a.pr = S.ger[n]; a._k = null; if (!a.T.inv) this.noise.push([a.x, a.z, 8, a.id]); if (Math.floor(S.ger[n] * 5) !== Math.floor((S.ger[n] - dt / t.dur) * 5)) this.ev('puxa', q.x, q.z, a.id); if (S.ger[n] >= 1) { S.pow++; S.rage = S.pow * .03; a.pr = 0; a._used = true; this.ev('gerador', q.x, q.z, a.id, S.pow); this.alert(q.x, q.z) } return }
+    if (t.key === 'cer' && S.cer < 1) { if (t.dur > 100) return; const n = S.cer * 9 | 0; S.cer = Math.min(1, S.cer + dt / t.dur); a.pr = S.cer; a._k = null; if (!a.T.inv) this.noise.push([a.x, a.z, 9, a.id]); if ((S.cer * 9 | 0) !== n) this.ev('corta', w.cerca.x, w.cerca.z, a.id); if (S.cer >= 1) { a.pr = 0; a._used = true; this.gasta(a, 6); this.ev('cortou', w.cerca.x, w.cerca.z, a.id); this.alert(w.cerca.x + w.cerca.nx, w.cerca.z + w.cerca.nz) } return }
+    if (t.key === 'pmot' && this.pronto() && t.dur < 99) { const n = S.gir * 14 | 0; S.gir = Math.min(1, S.gir + dt / t.dur); a.pr = S.gir; a._k = null; if (!a.T.inv) this.noise.push([a.x, a.z, 11, a.id]); if ((S.gir * 14 | 0) !== n) this.ev('catraca', a.x, a.z, a.id); if (S.gir >= 1) { a.pr = 0; a._used = true; S.open = 1; this.ev('portao', w.gate[0] + .5, w.gate[1] + .5, a.id); this.alert(w.gate[0] + .5, w.gate[1] + .5) } return }
+    if (/^(mon|doc|cof|pcs)/.test(t.key)) { a._used = true; return }
+    if (t.key !== a._k) { a._k = t.key; a._p = 0 } a._p = (a._p || 0) + dt; a.pr = t.dur ? clamp(a._p / t.dur, 0, 1) : 0; if (t.dur > 1.5 && t.dur < 9 && !a.T.inv) this.noise.push([a.x, a.z, 6, a.id]);
+    if (a._p < t.dur) return; a._p = 0; a.pr = 0; a._used = true; const n = +(t.key.match(/\d+$/) || [0])[0];
+    if (t.key.startsWith('folha')) { const q = S.doors[n], l = w.doors[n].lock; if (q === 2 && w.locks[l].tab && S.tbd < 2) { S.tbd++; const d = w.doors[n]; this.ev('tabua', d.x, d.z, a.id, 3 - S.tbd); this.barulho(a, 13) } else if (q === 2) { if (w.locks[l].tab) { S.tbd = 3; this.ev('tabua', a.x, a.z, a.id, 0) } else if (!(S.keys >> l & 1)) { a.up &= ~UP.pe; this.alert(a.x, a.z) } this.destranca(l, a); this.porta(n, 1, a) } else this.porta(n, q ? 0 : 1, a, a.k === 'm') }
+    else if (/^(fon|apa|fit|pnl)\d/.test(t.key)) this.usaSegredo(a, t.key, n)
+    else if (t.key === 'poc') { S.pc = 1; this.gasta(a, 30); this.ev('amarrou', w.poco.x, w.poco.z, a.id) }
+    else if (t.key === 'desce' || t.key === 'sobe') { a.lg = t.key === 'desce' ? 1 : 2; a.el = .001; a._el = 0; a._lt = S.t; this.ev('escala', a.x, a.z, a.id, a.lg) }
+    else if (t.key === 'luv') this.ev('volta', a.x, a.z, a.id, a.lg)
+    else if (t.key === 'sair') { const h = w.hides[a.hd]; a.hd = -1; const p = w.nearFree(h.x + h.nx, h.z + h.nz); this.setPos(a, ...p); this.ev('porta', a.x, a.z, a.id) }
+    else if (t.key.startsWith('esc')) this.esconde(a, n)
+    else if (t.key.startsWith('abrir')) { this.ev('porta', a.x, a.z, a.id); const v = S.acts.find(b => b.k === 's' && b.hd === n); if (v) this.cap(v, a) }
+    else if (t.key.startsWith('rev')) { const b = this.act(n); this.revive(b, a) }
+    else if (t.key.startsWith('gav')) { S.gav[n] = (S.gav[n] + 1) % 4; const q = w.gav[n]; this.ev('gaveta', q.x, q.z, a.id, S.gav[n]); this.noise.push([a.x, a.z, 3, a.id]) }
+    else if (t.key === 'loja') { const f = t.label.includes('lanche') ? 'comida' : 'gas'; a.gr -= PRECO[f]; if (f === 'comida') a.fo = 100; else a.bat = 100; this.ev('comprou', a.x, a.z, a.id, f === 'comida' ? 0 : 1) }
+    else if (t.key.startsWith('cx')) { if (S.cx[n]) { S.cx.splice(n, 1); this.ev('fechou', a.x, a.z, a.id) } }
+    else if (t.key.startsWith('it') && S.items[n].k === 'grana') { const it = S.items[n]; it.s = 2; a.gr += it.v; this.ev('grana', a.x, a.z, a.id, it.v) }
+    else if (t.key.startsWith('it')) { const it = S.items[n]; it.s = 1; it.by = a.id; it.c = undefined; if (it.k === 'pilha' && a.hu === false) { it.s = 2; a.bat = Math.min(100, a.bat + 55) } else if (it.k === 'chave') { it.s = 2; S.keys |= 1 << it.l } else if (it.k === 'ferrugem') { it.s = 2; S.keys |= 8 } else this.poe(a, codigo(it)); this.ev(it.k === 'pilha' && it.s === 2 ? 'pilha' : /peca|comida|pilha|ferr$/.test(it.k) ? 'pegou' : 'chave', a.x, a.z, a.id, it.k === 'chave' ? it.l : it.k === 'ferrugem' ? 3 : codigo(it)) }
+    else if (t.key === 'carro') { if (S.on) this.foge(a, 2); else if (S.car === 31) { if (++S.ten < (this.cfg.dif === 2 ? 3 : 2)) { this.ev('afogou', a.x, a.z, a.id); this.alert(a.x, a.z) } else { S.on = 1; this.ev('partida', a.x, a.z, a.id); this.alert(a.x, a.z); this.foge(a, 2) } } else { const v = a.iv.find(v => v > 0 && v < 6); if (v) { S.car |= 1 << v - 1; this.gasta(a, v); this.ev('peca', a.x, a.z, a.id, v - 1) } } }
+    else if (t.key === 'tunt') { S.por |= S.por & 256 ? 512 : 256; this.ev('tabua', a.x, a.z, a.id, S.por & 512 ? 0 : 1); this.barulho(a, 12) }
+    else if (t.key.startsWith('tra')) { const q = w.tran[n]; S.tra |= 1 << n; this.ev('abriu', q.x, q.z, a.id, ['grade', 'vitrine', 'caixote'].indexOf(q.t)); this.barulho(a, TRAN[q.t].b) }
+    else if (t.key === 'ptab') this.mexePortao(a, t)
+    else if (t.key === 'pmot') this.mexePortao(a, t)
+    else if (t.key === 'tun') { if (S.tun) this.foge(a, 3); else { S.tun = 1; this.ev('alcapao', a.x, a.z, a.id) } }
+    else if (t.key === 'cer') this.foge(a, 4)
+    else if (t.key === 'altar') { S.pow++; S.rage = S.pow * .045; this.gasta(a, 7); this.ev('queimou', w.altar[0] + .5, w.altar[1] + .5, a.id, S.pow); this.alert(w.altar[0] + .5, w.altar[1] + .5) }
+    else if (t.key.startsWith('vela')) { S.cand |= 1 << n; const c = w.candles[n]; S.zones.push({ x: c[0] + .5, z: c[1] + .5, r: 1.7, t: 28, v: 1 }); this.ev('vela', a.x, a.z, a.id) }
+  }
+  // o portão está pronto para girar? tábuas e corrente fora, quatro peças no motor e energia
+  pronto() { return (this.S.por & 255) === 255 && this.S.pow >= NEED }
+  barulho(a, r) { if (a.T.inv) return; this.noise.push([a.x, a.z, r, a.id]); if (r > 11) for (const m of this.S.acts) if (m.k === 'm' && !m.hu && m.ai.m !== 'chase' && dist(a, m) < r * 2) { m.ai.m = 'inv'; m.ai.goal = this.w.nearFree(a.x, a.z); m.ai.path = null } }
+  mexePortao(a, t) {
+    const S = this.S, w = this.w, g = w.gateP; if (t.key === 'ptab') { const b = [1, 2, 4].find(b => !(S.por & b)); if (b) { S.por |= b; this.ev('tabua', g.x, g.z, a.id, [1, 2, 4].filter(b => !(S.por & b)).length); this.barulho(a, 14) } else if (!(S.por & 8)) { S.por |= 8; this.gasta(a, 22); this.ev('corrente', g.x, g.z, a.id); this.barulho(a, 8) } return }
+    const v = [23, 24, 25, 26].find(v => tem(a, v) && !(S.por >> v - 19 & 1)); if (v) { S.por |= 1 << v - 19; this.gasta(a, v); this.ev('monta', w.motorP.x, w.motorP.z, a.id, v); this.barulho(a, 6) }
+  }
+  grita(a) { if (a.T.grito > 0 || a.st) return; a.T.grito = 50; this.ev('grito', a.x, a.z, a.id); for (const m of this.S.acts) if (m.k === 'm' && !m.hu && m.ai.m !== 'chase' && dist(a, m) < 26) { m.ai.m = 'inv'; m.ai.goal = this.w.nearFree(a.x, a.z); m.ai.path = null } }
+  foge(a, fg) { a.st = 3; a.tm = fg; this.ev('escapou', a.x, a.z, a.id, fg) }
+  solta(a) { const S = this.S; if (a.st || a.hd >= 0) return; const v = a.iv[a.sl] || a.iv.find(v => v); if (!v) return; const it = S.items.find(i => i.s === 1 && i.by === a.id && codigo(i) === v); a.iv[a.iv.indexOf(v)] = 0; if (!it) return; let x = a.x - Math.sin(a.yaw) * .85, z = a.z - Math.cos(a.yaw) * .85; if (a.lg) { if (a.el < 1) return; const p = { x, z }; this.w.colideLugar(a.lg, p, .12); x = p.x; z = p.z } else if (this.w.solid(x, z) || !this.w.see(a.x, a.z, x, z)) { x = a.x; z = a.z } it.s = 0; it.x = x; it.z = z; it.y = a.lg === 1 ? .46 : .02; it.lg = a.lg | 0; it.by = null; it.mv = 1; it.g = it.g === undefined ? undefined : it.g; a._used = true; this.ev('soltou', x, z, a.id, v); this.noise.push([x, z, 5, a.id]) }
+  esconde(a, n) { const S = this.S, h = this.w.hides[n]; this.marca(a, n); a.hd = n; this.setPos(a, h.x, h.z); this.ev('porta', a.x, a.z, a.id); for (const m of S.acts) if (m.k === 'm' && !m.hu && m.ai.tg === a.id && m.ai.m === 'chase') { if (m.mi !== 1 && m.ai.vis && S.t - m.ai.vis < .25 && dist(m, a) < this.D.puxa) m.ai.pull = a.id; else m.ai.mem = Math.min(m.ai.mem, .35) } }
+  alert(x, z) { for (const m of this.S.acts) if (m.k === 'm' && !m.hu && m.ai.m !== 'chase') { m.ai.m = 'inv'; m.ai.goal = this.w.nearFree(x, z); m.ai.path = null } }
+  revive(b, a) { b.st = 0; b.tm = 0; b.bat = Math.max(b.bat, 25); this.setPos(b, b.x, b.z); b.T.boost = 2; this.ev('reviveu', b.x, b.z, b.id, a.id) }
+
+  // tem coisa na água: borbulha, as mãos aparecem e, se demorar, puxam você
+  molhado(a, dt) {
+    const S = this.S, L = this.cfg.dif === 2 ? [9, 19, 30] : [14, 28, 44], t0 = a.wt || 0, t = a.wt = t0 + dt; S.perigo = Math.max(S.perigo, clamp((t - L[0]) / (L[2] - L[0]), 0, 1)); for (let i = 0; i < 2; i++) if (t0 < L[i] && t >= L[i]) this.ev('fundo', a.x, a.z, a.id, i);
+    if (t >= L[2]) { const m = S.acts.find(b => b.k === 'm'); this.cap(a, { T: {}, ai: {}, hu: false, mi: m ? m.mi : 0, x: a.x, z: a.z, agua: 1 }) }
+  }
+  cap(v, m) {
+    const S = this.S, w = this.w; if (v.st || v.k !== 's') return; v.hd = -1; v.lg = 0; v.el = v._el = 0; v.wt = 0; S.perigo = 0; m.T.stun = m.hu ? 1.6 : 6; m.ai.m = 'pat'; m.ai.tg = null; m.ai.goal = null; m.ai.pull = null; m.T.boost = 0; m.ai.teto = 0; m.ai.prep = 0; m.ai.last = [v.x, v.z]; m.ai.surdo = S.t + 16;
+    let k = 0; for (const it of S.items) if (it.s === 1 && it.by === v.id) { const p = w.nearFree(v.x + (k % 2 ? .8 : -.8) * (k > 0), v.z + (k++) * .4); it.s = 0; it.x = p[0]; it.z = p[1]; it.y = .06; it.lg = 0; it.by = null; it.mv = 1 } v.iv = [0, 0, 0, 0];
+    this.ev('pegou_voce', v.x, v.z, v.id, m.agua ? 9 : m.mi);
+    if (this.cfg.mode === 4) { v.k = 'm'; v.mi = 4; v.T.stun = 3.6; v.cd = 6; v.bits = 0; v.ai = { m: 'pat', mem: 0, th: 0 }; return }
+    if (v.lives > 1) { v.lives--; const c = w.free.map(i => [i % W + .5, (i / W | 0) + .5]).filter(p => hyp(p[0] - m.x, p[1] - m.z) > 20 && w.alc(...p)); const p = c[Math.random() * c.length | 0] || [w.spawn[0] + .5, w.spawn[1] + .5]; this.setPos(v, ...p); v.T.stun = 5.2; v.T.inv = 9; v.ai.path = null; v.ai.goal = null; v.ai.run = null; v.ai.flee = 0; v.ai.esc = null; v.bat = Math.max(v.bat, 40); this.ev('vida', v.x, v.z, v.id, v.lives) } else { v.lives = 0; v.st = 2; this.ev('morreu', v.x, v.z, v.id) }
+  }
+
+  ability(a) {
+    if (a.cd > 0) return; const S = this.S, w = this.w, T = a.T;
+    if (a.k === 's') {
+      a.cd = CHARS[a.c].cd; const near = r => S.acts.filter(m => m.k === 'm' && dist(a, m) < r);
+      for (const m of near(3.6)) this.stun(m, 3);
+      this.ev('hab', a.x, a.z, a.id, 7);
+    } else {
+      a.cd = MONS[a.mi].cd; this.ev('mhab', a.x, a.z, a.id, a.mi);
+      if (a.mi === 0) { for (const b of S.acts) if (b.k === 's' && !b.st && dist(a, b) < 16) b.T.apag = this.cfg.dif === 2 ? 1.7 : 1.25; }
+      if (a.mi === 1 || a.mi === 4) for (const b of S.acts) if (b.k === 's' && !b.st && dist(a, b) < (a.mi === 1 ? 99 : 16) && !b.T.inv) b.T.rev = 4.5;
+      if (a.mi === 2) T.boost = 1.6; if (a.mi === 3) this.caixa(a.x, a.z);
+    }
+  }
+  stun(m, t) { m.T.stun = Math.max(m.T.stun, t); m.T.boost = m.T.inv = 0; this.ev('atordoou', m.x, m.z, m.id) }
+
+  // ---------- andar pelo mapa ----------
+  go(a, gx, gz, v, dt, rad = a.k === 'm' ? .45 : .3) {
+    const A = a.ai, w = this.w, fo = rad > .4 ? .43 : .34; if (A.esp > 0) { A.esp -= dt; return false } A.pt = (A.pt || 0) - dt; if (!A.path || A.pt <= 0 || hyp(gx - A.gx, gz - A.gz) > 1.5) { A.path = w.path(a.x, a.z, gx, gz); A.pt = .45 + Math.random() * .3; A.gx = gx; A.gz = gz; if (!A.path) return false }
+    if (w.walk(a.x, a.z, gx, gz, fo)) A.path = [[gx, gz]]; while (A.path.length > 1 && hyp(A.path[0][0] - a.x, A.path[0][1] - a.z) < (fo > .4 ? .25 : .5)) A.path.shift();
+    let t = A.path[0]; for (let i = Math.min(7, A.path.length - 1); i > 0; i--)if (w.walk(a.x, a.z, ...A.path[i], fo)) { t = A.path[i]; A.path.splice(0, i); break }
+    if (!t) return true; const dx = t[0] - a.x, dz = t[1] - a.z, d = hyp(dx, dz); let s = Math.min(d, v * dt);
+    for (let q = .25; q < Math.min(d + .5, 1.15); q += .3) { const X = a.x + dx / (d || 1) * q, Z = a.z + dz / (d || 1) * q; if (w.solid(X, Z) !== 5) continue; const i = w.dc[idx(Math.floor(X), Math.floor(Z))]; if (a.k === 's') { this.porta(i, 1, a); A.esp = .28; return false } if (A.pd !== i) { A.pd = i; A.pt2 = A.m === 'chase' || A.m === 'inv' ? .75 : .45; if (A.m === 'chase') this.ev('bate', X, Z, a.id) } A.pt2 -= dt; if (A.pt2 <= 0) { this.porta(i, 1, a, A.m === 'chase'); A.pd = -1; A.esp = A.m === 'chase' ? .22 : .34; return false } else if (q < .8) s = 0; break } if (d > .02) { a.x += dx / d * s; a.z += dz / d * s; const y = yawTo(dx, dz); a.yaw += angDiff(y, a.yaw) * Math.min(1, dt * 7) } w.collide(a, rad); return hyp(gx - a.x, gz - a.z) < .6;
+  }
+
+  // perdeu de vista: vai até onde viu por último, olha em volta e desiste
+  larga(m, t) { const A = m.ai; A.m = 'busca'; A.n = this.cfg.dif === 2 ? 2 : 1; A.goal = A.last ? this.w.nearFree(...A.last) : null; A.path = null; A.per = 0; A.sus = 0; A.prep = 0; m.T.boost = 0; this.ev('perdeu', m.x, m.z, m.id, t ? t.id : 0); this.suspeita(m, t) }
+  // lugar com as luzes da ala ligadas
+  claro(b) { const w = this.w, S = this.S; if (!S.pow || w.outdoor || w.fora(b.x, b.z)) return false; let k = 0, d = 1e9; w.ger.forEach((g, i) => { const e = hyp(g.x - b.x, g.z - b.z); if (e < d) { d = e; k = i } }); return S.ger[k] >= 1 && !!(S.lz >> k & 1) }
+  // o Comprido não enxerga: só percebe barulho e quem encosta
+  escuta(m, b, d) { let n = 0; for (const q of this.noise) if (q[3] === b.id) n = Math.max(n, q[2]); return d < Math.min(9, Math.max(n * 1.25, b.sp > .5 ? 1.8 : 1.15)) && (d < 2.2 || this.w.see(m.x, m.z, b.x, b.z)) }
+  monster(m, dt) {
+    const S = this.S, w = this.w, A = m.ai, D = this.D, M = MONS[m.mi], dif = this.cfg.dif; if (m.T.stun || S.t < (dif === 2 ? 12 : 20)) return; const base = D.v * (S.t < (this.morta || 0) ? 1.08 : 1) * M.mult * (m.mi === 0 && dif === 2 ? 1.06 : 1) * (1 + S.rage) * (A.m === 'chase' ? Math.min(1, (dif === 2 ? .74 : .62) + (S.t - (A.ini || 0)) * (dif === 2 ? .16 : .12)) * (dif < 2 && S.t - (A.ini || 0) > 7.5 ? .76 : 1) : 1), slow = m.T.lit ? .28 : 1;
+    const sv = S.acts.filter(b => b.k === 's' && !b.st && b.hd < 0 && !(b.lg && b.el > .12) && !this.safe(b)); let best = null, bd = 1e9;
+    for (const b of sv) { const d = dist(m, b); if (b.T.inv && d > 1.4 || d >= bd) continue; if (m.mi === 1) { if (this.escuta(m, b, d)) { best = b; bd = d } continue } const cac = A.m === 'chase', r = (D.ver + (b.bits & 4 ? D.luz : 0) + (this.claro(b) ? .9 : 0)) * (cac ? 1.35 : 1) * (b.bits & 2 ? .5 : 1); if (d > r) continue; const f = Math.abs(angDiff(yawTo(b.x - m.x, b.z - m.z), m.yaw)); if (d > (cac ? 2.2 : 1.5) && f > (cac ? 1.35 : D.ang)) continue; if (!w.see(m.x, m.z, b.x, b.z)) continue; best = b; bd = d }
+    // a Noiva vira estátua quando alguém olha
+    if (m.mi === 0) { if (m.T.para) { A.par = (A.par || 0) + dt; const q = sv.find(b => dist(m, b) < .95); if (q) { this.cap(q, m); return } if (A.m === 'chase' && A.par > 2.4 && m.cd <= 0 && (!best || bd > 5.5)) this.ability(m); return } A.par = Math.max(0, (A.par || 0) - dt * 2) }
+    // o Costurado sobe no teto enquanto procura e desce para atacar
+    if (m.mi === 2) { if (A.m === 'chase' || w.fora(m.x, m.z)) A.teto = 0; else if (S.t > (A.tt || 0)) { A.teto = Math.random() < .62 ? 1 : 0; A.tt = S.t + 6 + Math.random() * 9 } }
+    // antes de correr ele precisa olhar para você por um tempinho: dá para sair da frente
+    if (best && A.m !== 'chase') { A.per = (A.per || 0) + dt / (D.rea * (.3 + .7 * Math.min(1, bd / D.ver))); if (A.per < 1 && bd > 1.6) { if (A.per > .2) { if (!A.sus) { A.sus = 1; this.ev('ouviu', m.x, m.z, m.id) } m.yaw += angDiff(yawTo(best.x - m.x, best.z - m.z), m.yaw) * Math.min(1, dt * 3.5); A.path = null; return } best = null } } else if (!best) { A.per = Math.max(0, (A.per || 0) - dt * .7); if (!A.per) A.sus = 0 }
+    if (best) { if (A.m !== 'chase') { this.ev('viu', m.x, m.z, m.id, best.id); A.ini = S.t; this.chama(m, best) } A.m = 'chase'; A.tg = best.id; A.mem = D.mem; A.vis = S.t; A.last = [best.x, best.z]; A.pull = null; A.abre = null; A.per = 1; A.surdo = 0 }
+    if (A.pull != null) { const v = this.act(A.pull); if (!v || v.hd < 0 || v.st) A.pull = null; else { const h = w.hides[v.hd]; this.go(m, h.x + h.nx * .9, h.z + h.nz * .9, base * .8 * slow, dt); if (hyp(m.x - h.x, m.z - h.z) < 1.5) { this.ev('porta', h.x, h.z, m.id); this.cap(v, m) } return } }
+    if (A.abre != null && this.vaiAbrir(m, base * .8 * slow, dt)) return;
+    if (A.m === 'cerco') { const v = this.act(A.tg), q = A.lgq === 1 ? w.poco : w.caixaA; if (best || !v || v.st || !v.lg || S.t > A.fim) { if (!best) this.larga(m, v); else A.m = 'chase' } else { const X = q.x + q.n[0] * 2.5, Z = q.z + q.n[1] * 2.5; this.go(m, X, Z, base * .85, dt); if (hyp(m.x - X, m.z - Z) < 1.3) { m.yaw += angDiff(yawTo(q.x - m.x, q.z - m.z), m.yaw) * Math.min(1, dt * 5); if ((A.ros = (A.ros || 2) - dt) <= 0) { A.ros = 3 + Math.random() * 3; this.ev('ouviu', m.x, m.z, m.id) } } return } }
+    if (A.m === 'chase') {
+      const t = this.act(A.tg); if (t && t.lg && t.el > .12 && !best) { A.m = 'cerco'; A.lgq = t.lg; A.fim = S.t + 9 + Math.random() * 7; A.path = null; A.last = [t.x, t.z]; return } if (!best) { A.mem -= dt; if (t && !t.st && t.hd < 0 && !t.T.inv && S.t - A.vis < .3) A.last = [t.x, t.z] } if (!t || t.st || t.k !== 's' || A.mem <= 0) { this.larga(m, t); return }
+      // bote do Costurado: encolhe, avisa e só depois pula em linha reta
+      if (A.prep > 0) { A.prep -= dt; if (best) { m.yaw += angDiff(yawTo(best.x - m.x, best.z - m.z), m.yaw) * Math.min(1, dt * 9); A.dash = [(best.x - m.x) / bd, (best.z - m.z) / bd] } if (A.prep <= 0) m.T.boost = 1.5; return }
+      if (best && m.cd <= 0) { if (m.mi === 2 && bd > 3.4 && bd < 12 && w.walk(m.x, m.z, best.x, best.z)) { A.prep = .6; m.cd = M.cd; this.ev('mhab', m.x, m.z, m.id, 2); return } if (m.mi === 4 && bd > 7) this.ability(m) }
+      if (m.mi === 2 && m.T.boost && A.dash) { const px = m.x, pz = m.z, dc = w.dc[idx(clamp(Math.floor(m.x + A.dash[0] * .8), 0, W - 1), clamp(Math.floor(m.z + A.dash[1] * .8), 0, H - 1))]; if (dc >= 0 && S.doors[dc] === 0) this.porta(dc, 1, m, true); m.x += A.dash[0] * base * 1.95 * dt; m.z += A.dash[1] * base * 1.95 * dt; w.collide(m, .45); m.yaw = yawTo(...A.dash); if (hyp(m.x - px, m.z - pz) < base * dt * .6) { m.T.boost = 0; m.T.stun = 1.5; this.ev('batida', m.x, m.z, m.id) } }
+      else { const g = best ? [best.x, best.z] : A.last; if (this.go(m, g[0], g[1], base * slow, dt) && !best) { this.larga(m, t); return } }
+      if (best && dist(m, best) < 1.05 && !m.T.stun) this.cap(best, m); return;
+    }
+    // ouvir: logo depois de desistir ele não liga para passos de longe
+    let heard = null; for (const [x, z, r, id] of this.noise) { const d = hyp(x - m.x, z - m.z); if (S.t < (A.surdo || 0) && d > 3.4) continue; if (d < r * (m.mi === 1 ? 1.75 : 1) * [.8, 1, 1.35][dif] && (!heard || d < heard[2])) heard = [x, z, d] } if (heard) { if (A.m !== 'inv' && Math.random() < .5) this.ev('ouviu', m.x, m.z, m.id); A.m = 'inv'; A.goal = w.nearFree(heard[0], heard[1]); A.oc = null }
+    const all = S.acts.filter(b => b.k === 's' && !b.st);
+    if (m.cd <= 0 && all.length) { if (m.mi === 1 && dif === 2) { this.ability(m); const b = all.reduce((p, q) => dist(m, p) < dist(m, q) ? p : q); if (b.hd < 0) { A.m = 'inv'; A.goal = w.nearFree(b.x + (Math.random() - .5) * 14, b.z + (Math.random() - .5) * 14) } m.cd = 30 } else if (m.mi === 3) { m.cd = this.caixa(m.x, m.z) ? [22, 18, 11][dif] : 4; if (m.cd > 5) this.ev('mhab', m.x, m.z, m.id, 3) } }
+    if (!A.goal) {
+      let c; const longe = p => { let b = null, bs = -1; for (let i = 0; i < 12; i++) { const f = w.free[Math.random() * w.free.length | 0], x = f % W + .5, z = (f / W | 0) + .5, s = Math.min(34, hyp(x - p[0], z - p[1])) + Math.random() * 6; if (s > bs) { bs = s; b = [x, z] } } return b };
+      if (A.m === 'busca' && A.n-- > 0 && A.last) { const g = Math.random() * 6.28, l = 2 + Math.random() * 3; c = [A.last[0] + Math.cos(g) * l, A.last[1] + Math.sin(g) * l] }
+      else { if (A.m === 'busca') { A.surdo = Math.max(A.surdo || 0, S.t + D.surdo); c = longe(A.last || [m.x, m.z]) } A.m = 'pat'; if (!c) { const b = all[Math.random() * all.length | 0]; if (S.t < (A.surdo || 0) && A.last) c = longe(A.last); else if (b && b.hd < 0 && Math.random() < D.faro) { const a = Math.random() * 6.28, q = (dif === 2 ? 6 : 10) + Math.random() * 10; c = [b.x + Math.cos(a) * q, b.z + Math.sin(a) * q] } else { const i = w.free[Math.random() * w.free.length | 0]; c = [i % W, i / W | 0] } } }
+      A.goal = w.nearFree(c[0], c[1]); A.path = null;
+      if (dif === 2 && A.m === 'busca' && Math.random() < .12) { const v = S.acts.find(b => b.k === 's' && b.hd >= 0 && dist(b, m) < 5); if (v) A.pull = v.id }
+    }
+    if (A.wait > 0) { A.oc = null; A.wait -= dt; m.yaw += dt * Math.sin(S.t * 1.7) * 1.6; return }
+    // travou num canto: larga esse destino
+    if (!A.oc || S.t - A.oc[2] > 2.6) { if (A.oc && hyp(m.x - A.oc[0], m.z - A.oc[1]) < .4) { A.goal = null; A.path = null; if (A.m === 'inv') { A.m = 'busca'; A.n = 1; A.last = [m.x, m.z] } A.oc = null; return } A.oc = [m.x, m.z, S.t] }
+    const v = A.m === 'inv' ? base * .64 : A.m === 'busca' ? base * .62 : base * .47; if (this.go(m, A.goal[0], A.goal[1], v * slow, dt) || (A.path === null)) { A.goal = null; A.wait = A.m === 'busca' ? 1 + Math.random() * .8 : .4 + Math.random() * 1.2; if (A.m === 'inv') { A.m = 'busca'; A.n = 1; A.last = [m.x, m.z] } }
+  }
+
+  // companheiros controlados pelo jogo
+  bot(a, dt) {
+    const S = this.S, w = this.w, A = a.ai, m = this.cfg.mode; if (a.T.stun) return false; A.th -= dt; A.flee = Math.max(0, (A.flee || 0) - dt); a.bits = a.bat > 3 ? 4 : 0;
+    let th = null, td = 1e9; for (const b of S.acts) if (b.k === 'm' && !b.T.stun) { const d = dist(a, b); if (d < td && (d < 3.5 || d < 10.5 && !(b.T.inv && d > 4) && w.see(a.x, a.z, b.x, b.z))) { th = b; td = d } }
+    if (a.hd >= 0) { A.hidT = (A.hidT || 6) - dt; if (A.hidT <= 0 && !(th && td < 6)) { A.hidT = 6 + Math.random() * 5; a._used = false; return true } return false }
+    if (th) { A.esc = null; A.fugiu = 1; if (this.safe(a)) return false; const zn = S.zones.find(z => hyp(z.x - a.x, z.z - a.z) < 13); if (zn && hyp(zn.x - th.x, zn.z - th.z) > hyp(zn.x - a.x, zn.z - a.z)) { A.run = [zn.x, zn.z]; A.flee = 1.5 } if (A.flee < 1.4 || !A.run) { let bs = -1e9; for (let i = 0; i < 12; i++) { const f = w.free[Math.random() * w.free.length | 0], x = f % W + .5, z = (f / W | 0) + .5, d = hyp(x - a.x, z - a.z); if (d < 7 || d > 26 || !w.alc(x, z)) continue; const dir = (x - a.x) / d * (a.x - th.x) / td + (z - a.z) / d * (a.z - th.z) / td, s = hyp(x - th.x, z - th.z) * .5 + dir * 9 - d * .15; if (s > bs) { bs = s; A.run = [x, z] } } A.flee = 3.4; A.path = null } if (td < 6.5 && a.cd <= 0 && Math.random() < dt * 1.2) { this.ability(a) } }
+    if (A.flee > 0 && A.run) { a.stam = Math.max(0, (a.stam ?? 6) - dt); const v = a.stam > 0 ? 4.35 : 3; if (a.stam > 0) a.bits |= 1; if (this.go(a, A.run[0], A.run[1], v * (a.T.boost ? 1.25 : 1), dt) || A.path === null) A.run = null; return false } a.stam = Math.min(6, (a.stam ?? 6) + dt * .7);
+    if (this.safe(a) && Math.random() > dt * .1) return false;
+    if (A.fugiu) { A.fugiu = 0; if (Math.random() < (m === 2 || m === 4 ? .85 : .5)) { let b = -1, bd = 15; w.hides.forEach((h, i) => { const d = hyp(h.x - a.x, h.z - a.z); if (d < bd && !S.acts.some(q => q.hd === i)) { bd = d; b = i } }); if (b >= 0) A.esc = b } }
+    if (A.esc != null) { const h = w.hides[A.esc]; if (S.acts.some(q => q.hd === A.esc)) A.esc = null; else { this.go(a, h.x + h.nx * .9, h.z + h.nz * .9, 2.9, dt); if (A.path === null) A.esc = null; else if (hyp(h.x - a.x, h.z - a.z) < 1.4) { this.esconde(a, A.esc); A.esc = null; A.hidT = (m === 2 || m === 4 ? 14 : 5) + Math.random() * 9 } return false } }
+    if (A.th <= 0 || !A.goal) {
+      A.th = .5 + Math.random() * .4; let g = null; const near = L => L.length ? L.reduce((p, q) => hyp(p[0] - a.x, p[1] - a.z) < hyp(q[0] - a.x, q[1] - a.z) ? p : q) : null;
+      const dn = S.acts.filter(b => b.k === 's' && b.st === 1 && !S.acts.some(q => q.k === 'm' && !q.T.stun && dist(q, b) < 5)).map(b => [b.x, b.z]); g = near(dn);
+      const bots = S.acts.filter(b => b !== a && !b.hu && b.k === 's'); if (!g && !(m === 1 && tem(a, 7))) { const L = w.doors.filter((d, i) => S.doors[i] === 2 && S.keys >> d.lock & 1).map(d => d.v ? [[d.x - 1, d.z], [d.x + 1, d.z]] : [[d.x, d.z - 1], [d.x, d.z + 1]]).flat().filter(p => w.alc(...p)); g = near(L) }
+      if (!g) { if (S.on && w.carro) { const p = w.nearFree(w.carro.x + Math.cos(w.carro.ry) * 1.6, w.carro.z - Math.sin(w.carro.ry) * 1.6); g = p } else if (S.cer >= 1) g = [w.cerca.x + w.cerca.nx, w.cerca.z + w.cerca.nz]; else if (S.open) g = [w.gate[0] + .5, w.gate[1] + .5]; else if (this.pronto()) g = [w.motorP.x + w.gate[2] * .8, w.motorP.z + w.gate[3] * .8]; else { const L = w.ger.map((q, i) => [q.x + q.nx * .9, q.z + q.nz * .9, i]).filter(p => S.ger[p[2]] < 1 && w.alc(p[0], p[1])), k = S.items.filter((i, n) => i.k === 'chave' && !i.s && w.alc(i.x, i.z) && this.sabe(a, i, n)).map(i => [i.x, i.z]), t = [...k, ...L].filter(p => !bots.some(b => b.ai.goal && hyp(b.ai.goal[0] - p[0], b.ai.goal[1] - p[1]) < 1)); g = S.t > 25 ? near(t) : null } }
+      if (!g && m === 1) { if (tem(a, 7)) g = [w.altar[0] + .5, w.altar[1] + .5]; else g = near(S.items.filter((i, n) => (i.k === 'boneca' || i.k === 'chave') && !i.s && w.alc(i.x, i.z) && this.sabe(a, i, n) && !bots.some(b => b.ai.goal && hyp(b.ai.goal[0] - i.x, b.ai.goal[1] - i.z) < 1)).map(i => [i.x, i.z])) }
+      if (!g && a.bat < 30) g = near(S.items.filter(i => i.k === 'pilha' && !i.s && w.alc(i.x, i.z)).map(i => [i.x, i.z]));
+      if (!g) { if (!A.wan || hyp(A.wan[0] - a.x, A.wan[1] - a.z) < 1.5 || A.path === null) { const i = w.free[Math.random() * w.free.length | 0]; A.wan = [i % W + .5, (i / W | 0) + .5] } g = A.wan } A.goal = g;
+    }
+    const d = hyp(A.goal[0] - a.x, A.goal[1] - a.z), t = findTarget(w, S, a), good = t && t.dur < 100 && !/^(esc|sair|vela|mon|cx)/.test(t.key) && (!t.key.startsWith('folha') || S.doors[+t.key.slice(5)] === 2 && t.dur < 9); if (good && (d < 1.7 || /^it|^rev/.test(t.key))) { if (t.dur === 0 && a._used) a._used = false; a.yaw += angDiff(yawTo(t.x - a.x, t.z - a.z), a.yaw) * Math.min(1, dt * 6); return true }
+    a._used = false; if (d > 1) this.go(a, A.goal[0], A.goal[1], 2.75, dt); else if (S.open) this.go(a, w.gate[0] + .5, w.gate[1] + .5, 2.75, dt); else A.goal = null; return false;
+  }
+
+  // coisas que acontecem sozinhas: só dá medo, não machuca
+  assombra(dt, up) {
+    const S = this.S, w = this.w; this.as = (this.as ?? 38) - dt; if (this.as > 0) return; this.as = 24 + Math.random() * 34; const L = up.filter(a => a.hu); if (!L.length) return; const a = L[Math.random() * L.length | 0], t = Math.random() * 6 | 0;
+    if (t === 5) { const i = w.doors.findIndex((d, i) => !d.sec && S.doors[i] < 2 && hyp(d.x - a.x, d.z - a.z) > 3 && hyp(d.x - a.x, d.z - a.z) < 10 && Math.random() < .5); if (i >= 0) { this.porta(i, S.doors[i] ? 0 : 1, null, true); return } }
+    this.ev('assombra', a.x, a.z, a.id, t % 5);
+  }
+  rules(dt) {
+    const S = this.S, w = this.w, m = this.cfg.mode, sv = S.acts.filter(a => a.k === 's'), up = sv.filter(a => !a.st); this.assombra(dt, up); this.segredos(dt, up); this.horas(); this.ouveAr(dt); this.falam(dt);
+    for (const q of S.cx) if (q.on) q.t -= dt; else { const p = up.find(a => a.hd < 0 && !a.lg && !(a.bits & 2) && !a.T.inv && hyp(a.x - q.x, a.z - q.z) < 1.5); if (p) { q.on = 1; q.t = 12; this.ev('caixa', q.x, q.z, p.id); this.alert(q.x, q.z) } } S.cx = S.cx.filter(q => !q.on || q.t > 0);
+    if (!up.some(a => a.lg === 1 && a.el >= 1)) S.perigo = 0; if (S.open) for (const a of up) if (!a.lg && hyp(a.x - w.gate[0] - .5, a.z - w.gate[1] - .5) < 1.3) { this.foge(a, 1) }
+    if (m === 0 && this.cfg.dif === 2 && S.t > 200 && S.acts.filter(a => a.k === 'm').length < 2) { const u = S.acts.filter(a => a.k === 'm').map(a => a.mi), mi = [0, 1, 2, 3].filter(i => !u.includes(i))[Math.random() * (4 - u.length) | 0]; this.add({ id: 51, k: 'm', mi, name: MONS[mi].nome }, w.mspawn, 0); this.ev('chegou', w.mspawn[0], w.mspawn[1], mi) }
+    if (m === 2) { const n = S.acts.filter(a => a.k === 'm').length; if ((n < 2 && S.t > 100) || (n < 3 && S.t > 200 && this.cfg.dif > 0)) { const u = S.acts.filter(a => a.k === 'm').map(a => a.mi), mi = [0, 1, 2, 3].filter(i => !u.includes(i))[Math.random() * (4 - u.length) | 0]; this.add({ id: 50 + n, k: 'm', mi, name: MONS[mi].nome }, w.mspawn, 0); this.ev('chegou', w.mspawn[0], w.mspawn[1], mi) } }
+    let end = null; const esc = sv.filter(a => a.st === 3).length, alive = sv.some(a => !a.st);
+    if (m === 1 && S.pow >= NEED) end = 's'; if (m === 2 && S.t >= NOITE) end = 's'; if (m === 4 && S.t >= INFEC && sv.length) end = 's';
+    if (!alive && !end) { for (const a of sv) if (a.st === 1) a.st = 2; end = esc ? 's' : 'm' }
+    if (end) { this.et = (this.et || 0) + dt; if (this.et > 2.2 || end === 's' && m !== 0 && m !== 3) { S.ph = 1; S.res = end; this.ev('fim', 0, 0) } } else this.et = 0;
+  }
+
+  // ---------- pacote enviado aos amigos (cabe em 4 KB) ----------
+  static pack(S) {
+    const f = (v, n = 2) => +v.toFixed(n);
+    return { t: f(S.t, 1), p: S.ph, r: S.res, m: [S.pow, S.open, f(S.rage, 3), S.cand, S.keys, S.car, S.on, S.tun, f(S.cer), S.por, S.tra, S.ten, f(S.gir), S.tbd, S.pc, f(S.perigo), ...S.ger.map(v => f(v))], d: S.doors.join(''), dl: S.dl.join(''), g: S.gav.join(''), a: S.acts.map(a => [a.id, a.k === 'm' ? 1 : 0, a.c, a.mi, a.st, f(a.x), f(a.z), f(a.yaw % 6.28319), f(a.pit), a.bits, Math.round(a.bat), a.iv.map(v => String.fromCharCode(65 + v)).join('') + a.sl, a.hd, f(a.pr), Math.ceil(a.cd), a.fx, a.lives, Math.ceil(a.tm), a.tp, Math.round(a.fo), a.gr, a.up, a.lg, f(a.el, 3)]), i: S.items.map(i => i.mv && !i.s ? i.lg ? [f(i.x), f(i.z), i.lg] : [f(i.x, 1), f(i.z, 1)] : i.s), z: S.zones.map(z => [f(z.x, 1), f(z.z, 1), z.r, Math.ceil(z.t), z.v]), b: S.cx.map(q => [f(q.x, 1), f(q.z, 1), q.on]), q: [S.cf, S.fk, S.fe, S.fq, f(S.ft, 1), S.fa, S.ap, S.lz], e: S.ev };
+  }
+  static unpack(P, S, w, names) {
+    S.t = P.t; S.ph = P.p; S.res = P.r;[S.pow, S.open, S.rage, S.cand, S.keys, S.car, S.on, S.tun, S.cer, S.por, S.tra, S.ten, S.gir, S.tbd, S.pc, S.perigo, ...S.ger] = P.m; if (P.q) [S.cf, S.fk, S.fe, S.fq, S.ft, S.fa, S.ap, S.lz] = P.q; [...P.d].forEach((q, i) => { if (i >= w.doors.length) return; const m = P.dl ? +P.dl[i] | 0 : undefined, d = w.doors[i]; if (S.doors[i] !== +q) { S.doors[i] = +q; S.dl[i] = m | 0; w.setDoor(i, +q, false, m) } else if (+q === 1 && m !== undefined && !d.sec && d.t >= 1 && (m & 1) !== d.sd) w.ladoPorta(d, m & 1) }); if (P.g) for (let i = 0; i < S.gav.length; i++) S.gav[i] = +P.g[i] || 0; S.zones = P.z.map(z => ({ x: z[0], z: z[1], r: z[2], t: z[3], v: z[4] })); S.cx = (P.b || []).map(q => ({ x: q[0], z: q[1], on: q[2] })); S.ev = P.e;
+    P.i.forEach((v, i) => { const it = S.items[i]; if (!it) return; if (Array.isArray(v)) { it.s = 0; it.x = v[0]; it.z = v[1]; it.lg = v[2] | 0; it.y = it.lg === 1 ? .46 : .06; it.mv = 1 } else it.s = v });
+    const L = []; for (const r of P.a) { let a = S.acts.find(q => q.id === r[0]); if (!a) a = { id: r[0], x: r[5], z: r[6], sp: 0 };[, , a.c, a.mi, a.st, a.x, a.z, a.yaw, a.pit, a.bits, a.bat, a._iv, a.hd, a.pr, a.cd, a.fx, a.lives, a.tm, a.tp, a.fo, a.gr, a.up, a.lg, a.el] = r; if (a._iv !== a._i0) { a._i0 = a._iv; a.iv = [0, 1, 2, 3].map(i => Math.max(0, (a._iv.charCodeAt(i) || 65) - 65)); a.sl = +a._iv[4] || 0 } a.k = r[1] ? 'm' : 's'; a.name = names[a.id] || (r[1] ? MONS[a.mi].nome : CHARS[a.c].nome); L.push(a) } S.acts = L;
+  }
+}

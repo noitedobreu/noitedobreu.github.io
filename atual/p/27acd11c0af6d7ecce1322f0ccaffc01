@@ -1,0 +1,179 @@
+const _v3 = new THREE.Vector3, _v4 = new THREE.Vector3;
+// Mãos de verdade em primeira pessoa: braço com osso, dedos que fecham no formato do que você segura e um movimento para cada coisa.
+const QT = (x, y, z) => { const m = new THREE.Matrix4; m.makeBasis(x, y, z); return new THREE.Quaternion().setFromRotationMatrix(m) }, V3 = (x, y, z) => new THREE.Vector3(x, y, z), suav = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) };
+// dedos: polegar [abre, junta, dobra, dobra], depois indicador, médio, anelar e mínimo [base, meio, ponta]
+const DEDOS = {
+  solta: [[.35, .1, .15, .15], [.22, .35, .2], [.28, .42, .25], [.34, .48, .28], [.42, .5, .3]],
+  aberta: [[.15, -.25, .02, .05], [.02, .10, .06], [.0, .08, .05], [.02, .10, .06], [.06, .14, .08]],
+  punho: [[.75, .0, .50, .60], [1.18, 1.42, .75], [1.24, 1.46, .78], [1.28, 1.46, .8], [1.34, 1.42, .8]],
+  cabo: [[.72, .0, .45, .55], [1.02, 1.22, .65], [1.08, 1.28, .68], [1.14, 1.28, .7], [1.2, 1.26, .7]],
+  lata: [[1.0, -.25, .20, .25], [.62, .78, .42], [.66, .84, .44], [.70, .86, .45], [.78, .86, .45]],
+  bola: [[1.05, -.35, .12, .2], [.45, .62, .35], [.48, .66, .36], [.55, .68, .36], [.66, .7, .36]],
+  pinca: [[.95, .05, .28, .22], [.80, .80, .30], [.98, 1.02, .5], [1.18, 1.25, .65], [1.28, 1.3, .7]],
+  aperta: [[1.0, .05, .1, .15], [.70, .55, .25], [.72, .58, .25], [.76, .6, .26], [.84, .62, .28]],
+};
+class Braco {
+  constructor(lado, seco) { // seco = só do cotovelo para baixo, sem manga
+    const s = this.s = lado === 'L' ? 1 : -1, o = clona('c' + SO), g = this.g = new THREE.Group, B = n => o.getObjectByName('Bip01_' + lado + '_' + n), ok = new RegExp('Bip01_' + lado + (seco ? '_(Forearm|Hand|Finger)' : '_(UpperArm|Forearm|Hand|Finger)')); g.add(o); o.rotation.y = Math.PI; o.zera(); g.updateMatrixWorld(true);
+    o.traverse(m => { if (!m.isSkinnedMesh) return; const id = lado + (seco ? 's' : '') + m.name + m.geometry.uuid; let I = Braco.I[id]; if (!I) { const G = m.geometry, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, L = m.skeleton.bones.map(b => ok.test(b.name)), w = i => { let t = 0; for (const k of ['X', 'Y', 'Z', 'W']) if (L[si['get' + k](i)]) t += sw['get' + k](i); return t > .5 }, ix = []; for (let t = 0; t < G.index.count; t += 3) { const a = G.index.getX(t), b = G.index.getX(t + 1), c = G.index.getX(t + 2); if (w(a) && w(b) && w(c)) ix.push(a, b, c) } I = Braco.I[id] = new THREE.BufferAttribute(new Uint32Array(ix), 1) } const N = new THREE.BufferGeometry; N.attributes = m.geometry.attributes; N.index = I; m.geometry = N; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; if (!I.count) m.visible = false });
+    const P = b => b.getWorldPosition(new THREE.Vector3), Q = b => b.getWorldQuaternion(new THREE.Quaternion), u = this.u = B('UpperArm'), f = this.f = B('Forearm'), h = this.h = B('Hand'), pu = P(u), pf = P(f), ph = P(h), K = [1, 2, 3, 4].map(i => P(B('Finger' + i)));
+    this.U0 = pu; this.l1 = pu.distanceTo(pf); this.l2 = pf.distanceTo(ph); this.d1 = pf.clone().sub(pu).normalize(); this.d2 = ph.clone().sub(pf).normalize(); this.qu = Q(u); this.qf = Q(f); this.pq = Q(u.parent).invert();
+    const fd = K[1].clone().add(K[2]).multiplyScalar(.5).sub(ph); this.palma = fd.length(); fd.normalize(); const th = K[0].clone().sub(K[3]); th.addScaledVector(fd, -th.dot(fd)).normalize(); const pn = fd.clone().cross(th).multiplyScalar(s); this.hq = QT(fd.clone().multiplyScalar(s), th, pn).invert().multiply(Q(h)); this.pf = pn.clone().applyQuaternion(this.qf.clone().invert());
+    const junta = (b, ax) => ({ b, q: b.quaternion.clone(), ax: ax.clone().applyQuaternion(Q(b).invert()).normalize() }), dir = (a, b) => P(b).sub(P(a)).normalize();
+    this.D = [1, 2, 3, 4].map(i => { const a = B('Finger' + i), b = B('Finger' + i + '1'), c = B('Finger' + i + '2'), e = [dir(a, b), dir(b, c), dir(b, c)]; return [a, b, c].map((q, k) => junta(q, e[k].cross(pn))) });
+    { const a = B('Finger0'), b = B('Finger01'), c = B('Finger02'), d = dir(b, c), al = th.clone().multiplyScalar(-.85).addScaledVector(pn, .55); al.addScaledVector(d, -al.dot(d)).normalize(); const cur = d.clone().cross(al); this.T = [junta(a, fd.clone().multiplyScalar(s)), junta(a, pn.clone().multiplyScalar(-s)), junta(b, cur), junta(c, cur)] }
+    this.gar = new THREE.Group; this.raiz = new THREE.Group; this.raiz.add(g, this.gar); this.q1 = new THREE.Quaternion; this.q2 = new THREE.Quaternion; this.q3 = new THREE.Quaternion; this.v1 = V3(0, 0, 0); this.v2 = V3(0, 0, 0); this.v3 = V3(0, 0, 0); this.S = V3(-.19 * s, -.36, .10); this.polo = V3(-.75 * s, -1, .15).normalize();
+  }
+  // ponto entre a ponta do polegar e a dos outros dedos, no espaço da mão
+  ancora(n) {
+    const A = this.anc || (this.anc = {}); if (A[n]) return A[n]; this.pose(V3(0, 0, 0), new THREE.Quaternion, DEDOS[n]); this.g.updateMatrixWorld(true); const p = b => b.getWorldPosition(new THREE.Vector3), pt = (a, b, l) => { const q = p(b), d = q.clone().sub(p(a)).normalize(); return q.addScaledVector(d, l) }, i = this.raiz.matrixWorld.clone().invert(), T = pt(this.T[2].b, this.T[3].b, .022), F = this.D.map(d => pt(d[1].b, d[2].b, .018)); let c;
+    if (n === 'pinca') c = T.clone().add(F[0]).multiplyScalar(.5); else if (n === 'aperta') c = T.clone().add(F[0].clone().add(F[1]).multiplyScalar(.5)).multiplyScalar(.5); else c = V3(0, 0, 0).applyMatrix4(this.raiz.matrixWorld); return A[n] = c.applyMatrix4(i)
+  }
+  // G: centro da mão fechada; q: base (dedos, polegar, palma); D: dedos
+  pose(G, q, D) {
+    const { q1, q2, q3, v1, v2, v3, s } = this, W = v1.set(-.076 * s, 0, -.027).applyQuaternion(q).add(G), S = v2.copy(this.S), d = v3.copy(W).sub(S); let l = d.length(); d.divideScalar(l); const mx = (this.l1 + this.l2) * .985; if (l > mx) { S.addScaledVector(d, l - mx); l = mx } this.g.position.copy(S).sub(this.U0); this.gar.position.copy(G); this.gar.quaternion.copy(q);
+    const a = clamp((this.l1 ** 2 + l * l - this.l2 ** 2) / (2 * l), -this.l1, this.l1), hq = Math.sqrt(Math.max(0, this.l1 ** 2 - a * a)), p = _v.copy(this.polo).addScaledVector(d, -this.polo.dot(d)).normalize(), e = _v2.copy(d).multiplyScalar(a).addScaledVector(p, hq); // cotovelo, medido do ombro
+    const de = new THREE.Vector3().copy(e).normalize(), dw = new THREE.Vector3().copy(d).multiplyScalar(l).sub(e).normalize(); q1.setFromUnitVectors(this.d1, de); this.u.quaternion.copy(this.pq).multiply(q1).multiply(this.qu); const f0 = new THREE.Vector3().copy(this.d2).applyQuaternion(q1); q2.setFromUnitVectors(f0, dw).multiply(q1).multiply(this.qf);
+    const n = new THREE.Vector3().copy(this.pf).applyQuaternion(q2), t = new THREE.Vector3(0, 0, 1).applyQuaternion(q); n.addScaledVector(dw, -n.dot(dw)).normalize(); t.addScaledVector(dw, -t.dot(dw)).normalize(); const an = Math.atan2(new THREE.Vector3().crossVectors(n, t).dot(dw), n.dot(t)); q2.premultiply(q3.setFromAxisAngle(dw, an * .82));
+    q3.copy(q1).multiply(this.qu).invert(); this.f.quaternion.copy(q3).multiply(q2); q3.copy(q2).invert(); this.h.quaternion.copy(q3).multiply(q).multiply(this.hq);
+    const g = (j, x) => q3.setFromAxisAngle(j.ax, x); for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) { const j = this.D[i][k]; j.b.quaternion.copy(j.q).multiply(g(j, D[i + 1][k])) } { const [a0, a1, b, c] = this.T, x = D[0]; a0.b.quaternion.copy(a0.q).multiply(g(a0, x[0])).multiply(q1.setFromAxisAngle(a1.ax, x[1])); b.b.quaternion.copy(b.q).multiply(g(b, x[2])); c.b.quaternion.copy(c.q).multiply(g(c, x[3])) }
+  }
+}
+Braco.I = {};
+const baseMao = (s, fd, th) => { const f = V3(...fd).normalize(), t = V3(...th); t.addScaledVector(f, -t.dot(f)).normalize(); const p = f.clone().cross(t).multiplyScalar(s); return QT(f.multiplyScalar(s), t, p) };
+// põe o objeto em pé: lado mais comprido vira Y, o segundo vira X, centro no zero
+function emPe(o) { o.position.set(0, 0, 0); const g = new THREE.Group; g.add(o); g.updateMatrixWorld(true); const b = new THREE.Box3; o.traverse(m => { if (m.isMesh && m.visible) b.expandByObject(m) }); const s = b.getSize(V3(0, 0, 0)), c = b.getCenter(V3(0, 0, 0)), e = [[s.x, 0], [s.y, 1], [s.z, 2]].sort((p, q) => q[0] - p[0]), X = [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)]; o.position.sub(c); const h = new THREE.Group; h.add(g); const y = X[e[0][1]], x = X[e[1][1]], z = x.clone().cross(y); g.quaternion.copy(QT(x, y, z).invert()); h.tam = [e[1][0], e[0][0], e[2][0]]; return h }
+/* como segurar cada coisa. d dedos; g lugar da mão na tela; f para onde os dedos apontam; t para onde aponta o polegar;
+   p onde pega ao longo do comprimento (0 pé, 1 ponta); vi vira de ponta-cabeça; r giro extra; o deslocamento; pd fica em pé pendurado (altura da alça) */
+const PEGA = {
+  1: { d: 'cabo', g: [-.225, -.165, -.45], f: [.12, -.55, -.83], t: [.55, .30, -.78], pd: .235, e: .74, y: .5, al: 1 },
+  2: { d: 'aperta', g: [-.245, -.10, -.47], f: [.45, -.75, -.5], t: [.35, .25, -.9], pd: .29, e: .82, y: 1.25, roda: 1 },
+  3: { d: 'cabo', g: [-.225, -.150, -.45], f: [.12, -.55, -.83], t: [.50, .25, -.82], pd: .372, e: .74, y: .5 },
+  4: { d: 'pinca', g: [-.165, -.150, -.40], f: [.35, .30, -.88], t: [.50, .75, .25], p: .35, r: [.2, 0, -1.0] },
+  5: { d: 'pinca', g: [-.165, -.150, -.40], f: [.35, .30, -.88], t: [.50, .75, .25], p: .2, r: [.5, 1.25, -1.0] },
+  6: { d: 'cabo', g: [-.190, -.180, -.42], f: [.10, -.02, -1], t: [.22, .62, -.76], p: .16, e: .92 },
+  20: { d: 'bola', g: [-.170, -.175, -.40], f: [.55, .15, -.82], t: [-.10, .55, -.4], p: .5, bola: 1, r: [0, .4, .35] },
+  21: { d: 'punho', g: [-.195, -.175, -.43], f: [.18, .02, -.98], t: [.26, .86, -.44], p: .30, vi: 1, r: [0, -1.2, 0] },
+  22: { d: 'pinca', g: [-.165, -.150, -.40], f: [.35, .30, -.88], t: [.50, .75, .25], p: .2, r: [.5, 1.25, -1.0] },
+  23: { d: 'pinca', g: [-.165, -.155, -.40], f: [.40, .25, -.88], t: [.45, .80, .2], p: .5, r: [0, 0, -1.2] },
+  24: { d: 'aperta', g: [-.175, -.165, -.42], f: [.35, .35, -.86], t: [.35, .85, .1], p: .10, r: [0, 1.2, 0] },
+  25: { d: 'cabo', g: [-.185, -.110, -.42], f: [.25, .0, -.97], t: [.85, .35, -.2], p: .92, r: [0, .5, 1.45] },
+  26: { d: 'punho', g: [-.185, -.200, -.41], f: [.18, .02, -.98], t: [.30, .84, -.42], p: .28, r: [0, .4, 0] },
+  27: { d: 'aperta', g: [-.180, -.140, -.42], f: [.35, .20, -.9], t: [.45, .85, .1], p: .92, r: [0, .3, .25] },
+  28: { d: 'punho', g: [-.180, -.200, -.40], f: [.22, .10, -.97], t: [.10, .52, -.85], p: .22 },
+  29: { d: 'punho', g: [-.195, -.175, -.43], f: [.18, .02, -.98], t: [.36, .66, -.66], p: .60, r: [0, .4, 0] },
+  30: { d: 'cabo', g: [-.195, -.085, -.46], f: [.30, -.10, -.95], t: [.80, .40, -.35], pd: .145, e: .95, y: .55, rolo: 1 },
+  k: { d: 'pinca', g: [-.165, -.150, -.40], f: [.35, .30, -.88], t: [.50, .75, .25], p: .2, r: [.5, 1.25, -1.0] },
+  com: { d: 'lata', g: [-.170, -.175, -.39], f: [.45, .22, -.86], t: [.10, .92, -.1], p: .5, bola: 1 },
+};
+const FERRAM = v => v > 20 ? { k: 'ferr', v } : v === 20 ? { k: 'pilha' } : v >= 10 ? { k: 'comida', v: v - 10 } : v === 7 ? { k: 'boneca' } : { k: 'peca', v: v - 1 };
+const pegaDe = v => PEGA[v] || (typeof v === 'string' ? PEGA.k : PEGA.com);
+// uma pera só, quando o modelo é um cacho
+function umaSo(o) { o.traverse(m => { if (!m.isMesh) return; const G = m.geometry, P = G.attributes.position, I = G.index, pai = new Int32Array(P.count).map((_, i) => i), ach = i => { while (pai[i] !== i) i = pai[i] = pai[pai[i]]; return i }, K = new Map; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 5e3)).join(); if (K.has(k)) pai[ach(i)] = ach(K.get(k)); else K.set(k, i) } for (let i = 0; i < I.count; i += 3) { const a = ach(I.getX(i)); pai[ach(I.getX(i + 1))] = a; pai[ach(I.getX(i + 2))] = a } const n = {}; for (let i = 0; i < I.count; i += 3) { const a = ach(I.getX(i)); n[a] = (n[a] || 0) + 1 } const L = Object.entries(n).sort((a, b) => b[1] - a[1]); if (L.length < 3) return; const q = +L[0][0], ix = []; for (let i = 0; i < I.count; i += 3) if (ach(I.getX(i)) === q) ix.push(I.getX(i), I.getX(i + 1), I.getX(i + 2)); const N = new THREE.BufferGeometry; N.attributes = G.attributes; N.setIndex(ix); m.geometry = N; m.frustumCulled = false; const b = new THREE.Box3, v = V3(0, 0, 0); for (const i of ix) b.expandByPoint(v.fromBufferAttribute(P, i)); N.boundingBox = b; N.boundingSphere = b.getBoundingSphere(new THREE.Sphere) }) }
+// a coisa já montada na posição certa dentro da mão (braço direito é o espelho do esquerdo)
+function naMao(v, w, C, braco) {
+  const k = 'n' + v; if (C[k]) return C[k]; const sd = braco.s, p = pegaDe(v), G = new THREE.Group, it = typeof v === 'string' ? { k: 'chave', l: +v[1] || 0 } : FERRAM(v), o = fazItem(it, w.cfg.map, w.mats, true); if (it.k === 'comida') umaSo(o); o.traverse(m => { m.frustumCulled = false; m.castShadow = false });
+  if (p.pd !== undefined) { const h = new THREE.Group; if (p.roda) { o.children[0].rotation.set(0, 0, 0); o.children[0].position.set(0, 0, 0) } if (p.rolo) { o.rotation.set(Math.PI / 2, 0, Math.PI / 2); } h.add(o); o.scale.multiplyScalar(p.e || 1); o.position.y -= p.pd * (p.e || 1); if (p.al) { const b = new Build; b.tube('flat', [[-.13, .18, 0], [-.11, .235, 0], [0, .245, 0], [.11, .235, 0], [.13, .18, 0]].map(q => q.map(z => z * (p.e || 1))), .008, 0x14161a, 6); const m = b.mesh(w.mats); m.position.y = -p.pd * (p.e || 1); m.traverse(q => { q.frustumCulled = false; q.castShadow = false }); h.add(m) } G.add(h); G.pende = h }
+  else {
+    const h = emPe(o), an = braco.ancora(p.d), s = p.e || (typeof v === 'number' && v >= 10 && v < 20 ? Math.min(1, .13 / h.tam[1]) : typeof v === 'string' ? Math.min(1.2, .16 / h.tam[1]) : 1), a = new THREE.Group; h.scale.setScalar(s); if (p.vi) h.rotation.z = Math.PI;
+    const L = h.tam[1], y0 = ((p.p ?? .5) - .5) * L * (p.vi ? -1 : 1), v0 = new THREE.Vector3, c = V3(0, 0, 0); let n = 0; h.updateMatrixWorld(true); const im = h.matrixWorld.clone().invert(); // acha o meio do cabo na altura da mão
+    if (L > .14) h.traverse(m => { if (!m.isMesh || !m.visible) return; const P = m.geometry.attributes.position, M = im.clone().multiply(m.matrixWorld), k = m.geometry.index, N = k ? k.count : P.count, T = [V3(0, 0, 0), V3(0, 0, 0), V3(0, 0, 0)]; for (let i = 0; i + 2 < N; i += 3) { for (let q = 0; q < 3; q++) T[q].fromBufferAttribute(P, k ? k.getX(i + q) : i + q).applyMatrix4(M); for (let q = 0; q < 3; q++) { const a = T[q], b = T[(q + 1) % 3]; if ((a.y - y0) * (b.y - y0) < 0) { c.add(v0.copy(a).lerp(b, (y0 - a.y) / (b.y - a.y))); n++ } } } });
+    const g = h.children[0]; if (n > 2) { c.divideScalar(n); g.position.x -= c.x; g.position.z -= c.z } g.position.y -= y0; if (p.bola) a.position.set(.012 * sd, 0, h.tam[0] * s * .5 - .014); else a.position.copy(an); a.add(h); if (p.r) a.rotation.set(p.r[0], p.r[1] * sd, p.r[2] * sd); if (p.o) a.position.add(V3(p.o[0] * sd, p.o[1], p.o[2])); G.add(a) }
+  return C[k] = G
+}
+// uma mão: sabe o que segura, o movimento que está fazendo e corre até a pose com mola
+class UmaMao {
+  constructor(lado, onde) { this.B = new Braco(lado); const s = this.s = this.B.s; onde.add(this.B.raiz); this.C = {}; this.v = 0; this.alvo = 0; this.tr = 0; this.item = null; this.seq = null; this.t = 0; this.ex = 0; this.G = V3(-.28 * s, -.60, -.28); this.q = this.base0([.15, .35, -.92], [.55, .7, .1]).clone(); this.D = DEDOS.solta.map(a => a.slice()); this.b = { g: V3(0, 0, 0), q: new THREE.Quaternion, d: DEDOS.solta }; this.P = {} }
+  base0(f, t) { const k = f.join() + '|' + t.join(); const c = this.bq || (this.bq = {}); return c[k] || (c[k] = baseMao(this.s, [f[0] * this.s, f[1], f[2]], [t[0] * this.s, t[1], t[2]])) }
+  mostra(v, w) { if (this.item) { this.item.visible = false; this.item.scale.setScalar(1); this.B.gar.remove(this.item); this.item = null } if (v) { this.item = naMao(v, w, this.C, this.B); this.item.visible = true; this.item.scale.setScalar(1); this.B.gar.add(this.item) } this.v = v }
+  faz(n, d, x = {}) { this.seq = { n, d, t: 0, ...x } }
+  // agarrado na corda ou no degrau
+  agarra(dt, A) { if (this.v) this.mostra(0); this.alvo = 0; this.seq = null; const r = 1 - Math.exp(-dt * 26); if (this.G.y < -.5 || !this.B.raiz.visible) { this.G.copy(A.p).add(_v.set(0, -.25, .1)); this.q.copy(A.q) } this.G.lerp(A.p, r); this.q.slerp(A.q, r); for (let i = 0; i < 5; i++) for (let j = 0; j < this.D[i].length; j++) this.D[i][j] += (A.d[i][j] - this.D[i][j]) * r; this.B.raiz.visible = true; const S = this.B.S, P = this.B.polo, z = this.B.s; _v3.copy(S); _v4.copy(P); S.set(-.33 * z, -.72, -.10); P.set(-.9 * z, -.35, .1).normalize(); this.B.pose(this.G, this.q, this.D); S.copy(_v3); P.copy(_v4) }
+  passo(dt, s, alvo, fora) {
+    const b = this.b, sd = this.s, t = this.t += dt; let rap = 12, vis = 1; if (alvo !== this.alvo) { this.alvo = alvo; if (!(this.seq && this.seq.traz)) this.tr = this.v ? .17 : .01 }
+    if (this.tr > 0) { this.tr -= dt; vis = 0; rap = 17; if (this.tr <= 0) { this.mostra(this.alvo, s.w); vis = 1 } }
+    const seg = this.v, P = pegaDe(seg || 21); if (vis && seg && !fora) { b.g.set(P.g[0] * sd, P.g[1], P.g[2]); b.q.copy(this.base0(P.f, P.t)); b.d = DEDOS[P.d] } else { b.g.set(-.27 * sd, -.56, -.30); b.q.copy(this.base0([.15, .35, -.92], [.55, .7, .1])); b.d = seg ? DEDOS[P.d] : DEDOS.solta }
+    if (this.seq) { const S = this.seq; S.t += dt; const x = Math.min(1, S.t / S.d), r = MOVES[S.n]?.(this, x, b, s, S); if (r) rap = r; if (x >= 1) { this.seq = null; S.fim?.() } } else if (s.uso && s.uso[0] === (sd > 0 ? 'L' : 'R')) { const m = USOS[s.uso[1]]; if (m) rap = m(this, s.pr, b, s, t) || rap } else if (sd > 0 && s.uso && s.uso[1] === 'amarra') rap = USOS.amarraE(this, s.pr, b, s, t)
+    // olhar de perto: vem para o meio da tela e gira com o mouse
+    this.ex += ((s.exam && seg && sd < 0 ? 1 : 0) - this.ex) * Math.min(1, dt * 9); if (this.ex > .01) { const e = suav(0, 1, this.ex), l = P.pd ? .06 : 0; b.g.lerp(_v.set(-.035 * sd, -.035 + l, -.34 - l), e); _q.setFromEuler(new THREE.Euler(s.exy || 0, s.exx || 0, 0, 'XYZ')).multiply(b.q); b.q.slerp(_q, e) }
+    const m = s.calmo ? 0 : 1, an = Math.min(1, s.vel / 4) * m, md = (s.medo * .0024 + s.cans * .0012) * m, f = sd > 0 ? 0 : 1.7; _v.set(s.ix + Math.sin(s.bob * 2.05 + f) * .0042 * an + Math.sin(t * 31 + f) * md, s.iy - Math.abs(Math.cos(s.bob * 2.05 + f)) * .0046 * an + Math.sin(t * 1.35 + f) * .0014 * m + Math.sin(t * 37 + f) * md - (s.agacha ? .012 : 0), 0); b.g.add(_v);
+    const r = 1 - Math.exp(-dt * rap); this.G.lerp(b.g, r); this.q.slerp(b.q, r); for (let i = 0; i < 5; i++) for (let j = 0; j < this.D[i].length; j++) this.D[i][j] += (b.d[i][j] - this.D[i][j]) * Math.min(1, r * 1.25);
+    this.B.raiz.visible = this.G.y > -.50; if (!this.B.raiz.visible) return; this.B.pose(this.G, this.q, this.D);
+    if (this.item?.pende) { const p = this.item.pende; p.quaternion.copy(this.B.gar.quaternion).invert(); if (this.ex > .01) p.quaternion.multiply(_q2.setFromEuler(new THREE.Euler((s.exy || 0) * this.ex, (s.exx || 0) * this.ex, 0, 'XYZ'))); p.quaternion.multiply(_q.setFromEuler(new THREE.Euler(s.iy * 3, (P.y || 0) * sd, s.ix * -7 + Math.sin(s.bob * 2.05) * .035 * an))) }
+  }
+}
+/* as duas mãos juntas. A direita segura a lanterna OU a coisa escolhida (aí a lanterna vai para o peito e continua acesa);
+   a esquerda abre porta, puxa corda, vira chave e ajuda nas trocas */
+class Maos {
+  constructor(vm) { this.vm = vm; this.L = new UmaMao('L', vm.esq); this.R = new UmaMao('R', vm.esq); this.lan = 1; this.lz = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 }; this.ya = 0; this.pi = 0; this.ix = this.iy = 0; this.ult = 0 }
+  // apertou para pegar ou mexer: a mão sai na hora, antes de a coisa responder
+  gesto(tipo, y = 0) { if (tipo === 'item') { if (this.R.v) this.L.faz('pega', .60, { y, so: 1 }); else { this.R.faz('pega', .62, { y, ini: 1 }); this.solto = .62 } } else if (tipo === 'miudo') this.L.faz('pega', .56, { y, so: 1 }); else if (tipo === 'porta') this.L.faz('toca', .50, { palma: 1 }); else if (tipo === 'gaveta') this.L.faz('puxa', .56, { y }); else this.L.faz('toca', .42, { y }) }
+  // porta: d a porta, cam os olhos, modo 'abre', 'fecha' ou 'presa' (trancada)
+  porta(d, cam, modo) {
+    if (this.L.seq && /^(pilha|porta)$/.test(this.L.seq.n)) return; cam.updateMatrixWorld(); const p = [0, 1].map(k => puxador(d, k, cam, V3(0, 0, 0))), a = p.map(q => q.z < -.1 ? Math.abs(q.x / q.z) : 9), k = modo === 'fecha' ? +(a[1] < a[0]) : +(p[1].x < p[0].x); this.L.faz('porta', modo === 'abre' ? 1.0 : modo === 'fecha' ? .95 : .62, { pt: d, cam, k, modo, ul: V3(0, -.3, -1) })
+  }
+  pegou(v) { const S = this.R.seq; if (S && S.n === 'pega' && !this.R.v) { S.traz = v; this.R.alvo = v } }
+  come(v) { this.R.mostra(v, this.w0); this.R.alvo = v; this.R.tr = 0; this.segura = v; this.R.faz('come', 2.3, { fim: () => { this.segura = 0 } }) }
+  pilha() { this.segura = 0; this.pil = 2.2; this.L.mostra(20, this.w0); this.L.alvo = 20; this.L.tr = 0; this.L.faz('pilha', 2.2, { fim: () => { this.pil = 0 } }) }
+  passo(dt, s) {
+    this.w0 = s.w; const v = this.segura || (this.pil > 0 ? 0 : s.v), dy = clamp(angDiff(s.yaw, this.ya) / Math.max(dt, .004), -5, 5), dp = clamp((s.pit - this.pi) / Math.max(dt, .004), -4, 4), k = 1 - Math.exp(-dt * 9), m = s.calmo ? 0 : 1; this.ya = s.yaw; this.pi = s.pit; this.ix += (dy * .0065 * m - this.ix) * k; this.iy += (-dp * .0055 * m - this.iy) * k; s.ix = this.ix; s.iy = this.iy; this.solto = Math.max(0, (this.solto || 0) - dt); if (this.pil > 0) this.pil -= dt;
+    const quer = !v && !s.sobe && !(this.solto > 0) ? 1 : 0; this.lan = clamp(this.lan + (quer ? dt : -dt) / (quer ? .26 : .15), 0, 1); const h = 1 - suav(0, 1, this.lan);
+    const livre = this.lan < .45; if (s.sobe) { this.L.agarra(dt, s.sobe.L); this.R.agarra(dt, s.sobe.R) } else this.R.passo(dt, s, livre ? v : 0, !livre && !this.R.seq );  if (!s.sobe) this.L.passo(dt, s, this.L.seq?.n === 'pilha' ? 20 : s.uso && s.uso[0] === 'L' ? s.uso[2] || 0 : 0);
+    const V = this.vm, lz = this.lz, al = this.lzA; for (const c in lz) lz[c] += ((al ? al[c] : 0) - lz[c]) * Math.min(1, dt * 11); this.lzA = null; V.position.set(.178 + lz.x + h * .06, -.158 + lz.y - h * .34, -.45 + lz.z + h * .05); V.rotation.set(.1 + lz.rx - h * .5, .13 + lz.ry, lz.rz - h * .3); V.some = this.lan < .02;
+  }
+}
+const mist = (M, b, g, f, t, k) => { b.g.lerp(_v.set(g[0] * M.s, g[1], g[2]), k); b.q.slerp(baseMao(M.s, [f[0] * M.s, f[1], f[2]], [t[0] * M.s, t[1], t[2]]), k) };
+// onde está a maçaneta da folha k, vista pelos olhos
+const puxador = (d, k, cam, v) => { const f = d.f[k]; f.updateWorldMatrix(true, false); return v.set(.885, 1.05, 0).applyMatrix4(f.matrixWorld).applyMatrix4(cam.matrixWorldInverse) };
+// movimentos com começo, meio e fim. x vai de 0 a 1; devolvem a rapidez da mola
+const MOVES = {
+  // porta: a mão vai na maçaneta de verdade, vira, e empurra (ou puxa) acompanhando a folha
+  porta(M, x, b, s, S) {
+    const p = puxador(S.pt, S.k, S.cam, _v3), r = .5317 / Math.tan((S.cam.fov || 70) * Math.PI / 360); if (p.z < -.12) S.ul.set(clamp(p.x / -p.z * r, -.66, .30), clamp(p.y / -p.z * r, -.50, .12), -1); const u = S.ul, ab = S.modo === 'abre', fe = S.modo === 'fecha', e = suav(ab ? .30 : .62, ab ? .55 : .85, x), a = suav(0, .17, x) * (1 - suav(ab ? .66 : .74, 1, x)), z = ab ? .545 + .10 * suav(.24, .55, x) : fe ? .60 - .13 * suav(.22, .7, x) : .56, tr = S.modo === 'presa' ? Math.sin(x * 62) * .010 * suav(.2, .3, x) * (1 - suav(.7, .85, x)) : 0;
+    if (M.v) b.g.set(-.27 * M.s, -.50, -.32); const g = _v4.set(u.x * z - .012, u.y * z - .010 + tr, -z); b.g.lerp(g, a); const f = ab ? e : 0; b.q.slerp(baseMao(M.s, [.14 * M.s, .10 + f * .62, -.98 + f * .36], [(.62 + f * .33) * M.s, .75 - f * .62, .15]), a); b.d = ab && x > .40 ? DEDOS.aberta : x > .13 && x < .80 ? DEDOS.aperta : DEDOS.aberta; return 17
+  },
+  // estica o braço, fecha os dedos na coisa e traz
+  pega(M, x, b, s, S) { const a = suav(0, .38, x) * (1 - suav(.52, .95, x)), y = S.y ?? 0; if (x < .5) { if (M.v && !S.so) { b.g.set(-.27 * M.s, -.50, -.32) } mist(M, b, [-.045 + (S.x || 0), -.085 + y * .22, -.60], [.18, .12 + y * .5, -.98], [.86, .35, -.1], a); b.d = x > .34 ? DEDOS.aperta : DEDOS.aberta } else { if (S.traz && M.v !== S.traz) { M.alvo = S.traz; M.mostra(S.traz, s.w); M.tr = 0 } if (M.v && !S.so) { const p = pegaDe(M.v); b.g.set(p.g[0] * M.s, p.g[1], p.g[2]); b.q.copy(M.base0(p.f, p.t)); b.d = DEDOS[p.d] } mist(M, b, [-.05, -.10, -.56], [.18, .12, -.98], [.86, .35, -.1], a) } return 15 },
+  // toque rápido: porta, gaveta, botão
+  toca(M, x, b, s, S) { const a = suav(0, .35, x) * (1 - suav(.5, 1, x)); if (M.v) { mist(M, b, [-.10, -.14, -.56], [.20, .05, -.98], [.35, .85, -.35], a) } else { mist(M, b, [-.06, -.10 + (S.y || 0) * .2, -.60], S.palma ? [.05, .86, -.5] : [.2, .1, -.97], S.palma ? [.95, .05, .1] : [.7, .7, .1], a); b.d = S.palma ? DEDOS.aberta : a > .7 ? DEDOS.aperta : DEDOS.solta } return 15 },
+  puxa(M, x, b, s, S) { const a = suav(0, .3, x), v = suav(.38, .75, x) * (1 - suav(.8, 1, x)), z = 1 - suav(.78, 1, x); if (M.v) b.g.set(-.27 * M.s, -.50, -.32); mist(M, b, [-.05 - v * .10, -.14 + (S.y || 0) * .2, -.62 + v * .20], [.12, .02, -.99], [.95, .3, .05], a * z); b.d = x > .24 && x < .8 ? DEDOS.cabo : DEDOS.aberta; return 16 },
+  // come: leva na boca, morde três vezes
+  come(M, x, b) { const a = suav(0, .22, x) * (1 - suav(.88, 1, x)), n = Math.max(0, Math.sin((x - .22) / .62 * Math.PI * 3)) * (x > .22 && x < .84 ? 1 : 0); mist(M, b, [-.030, -.088 + n * .016, -.225 + n * .030], [.70, .34, -.30], [-.30, .88, .35], a); if (M.item) M.item.scale.setScalar(Math.max(.05, 1 - suav(.3, .85, x) * .62)); return 13 },
+  // troca as pilhas: abaixa a lanterna, enfia as novas por trás e bate para acender
+  pilha(M, x, b, s) { const Z = s.maos, a = suav(0, .18, x) * (1 - suav(.86, 1, x)), e = suav(.32, .5, x), tp = x > .62 && x < .80 ? Math.abs(Math.sin((x - .62) / .18 * Math.PI * 2)) : 0; Z.lzA = { x: -.085 * a, y: (-.035 + tp * .010) * a, z: (.06) * a, rx: .62 * a - tp * .06, ry: .95 * a, rz: -.18 * a }; mist(M, b, [.045 - .055 * (1 - e) + tp * .012, -.215 + .02 * e + tp * .02, -.36], [.72, .25, -.55], [-.15, .92, .2], suav(.12, .32, x) * (1 - suav(.8, 1, x))); if (x > .5 && M.item && !M._fo) { M._fo = 1; M.item.visible = false } if (x < .5) M._fo = 0; b.d = x > .5 ? DEDOS.lata : b.d; return 14 },
+  guarda(M, x, b) { b.g.y -= .4 * suav(0, .8, x); return 14 },
+  // joga no chão
+  solta(M, x, b) { const a = suav(0, .3, x) * (1 - suav(.45, 1, x)); mist(M, b, [-.10, -.16, -.55], [.12, -.35, -.93], [.7, .6, -.2], a); if (x > .3) { b.d = DEDOS.aberta; if (M.item) M.item.visible = false } return 15 },
+};
+// enquanto segura o botão: pr é o quanto já fez (0 a 1), t o tempo
+const USOS = {
+  // pé de cabra: encaixa, força, balança e arranca
+  pecabra(M, pr, b, s, t) { const e = suav(0, .16, pr), f = suav(.16, .9, pr), o = Math.sin(pr * 34) * (.35 + f * .65), tr = Math.sin(t * 52) * .0035 * f; mist(M, b, [-.055 + o * .018 + tr, -.085 - o * .030, -.50 + o * .02], [.52, -.30 + o * .10, -.80], [-.12 + o * .10, .42 + o * .30, -.90], e); return 18 },
+  marreta(M, pr, b) { const n = pr * 2.0 % 1, a = suav(0, .55, n), h = suav(.62, .74, n); mist(M, b, [-.12 + a * .02, -.05 + a * .16 - h * .24, -.40 + a * .10 - h * .22], [.1, -.1 + a * .5 - h * .9, -1], [.12, .95 - h * .75, .45 * a - h * 1.05], 1); return 24 },
+  alicate(M, pr, b, s, t) { const n = pr * 9 % 1, ap = suav(.35, .75, n) * (1 - suav(.85, 1, n)); mist(M, b, [-.085, -.150 + ap * .010, -.47 - ap * .035], [.10, -.05, -1], [.24, .30 + ap * .06, -.93], suav(0, .05, pr) || .01); if (ap > .3) { b.d = DEDOS.punho; b.g.x += Math.sin(t * 60) * .0022 } return 16 },
+  fenda(M, pr, b, s, t) { const r = Math.sin(t * 9) * .55; mist(M, b, [-.05, -.10, -.55], [.45 + r * .5, .55, -.70], [-.02, .15, -1], suav(0, .12, pr)); return 16 },
+  chave(M, pr, b) { const e = suav(0, .35, pr), r = suav(.45, .9, pr) * 1.35; mist(M, b, [-.045, -.085, -.50 - .10 * suav(.2, .42, pr)], [.30 * Math.cos(r) + .4, .30 * Math.cos(r), -.85], [Math.cos(r + .9), Math.sin(r + .9), .1], e); return 14 },
+  // coloca a peça no lugar: leva, encosta, empurra
+  coloca(M, pr, b, s, t) { const e = suav(0, .45, pr), p = suav(.5, .72, pr), j = pr > .72 ? Math.sin(t * 24) * .006 : 0; b.g.lerp(_v.set((-.05 + j) * M.s, -.10 + (PEGA[M.v]?.pd ? .02 : 0), -.52 - p * .08), e); return 12 },
+  // manivela do portão: roda com força
+  gira(M, pr, b, s, t) { const a = -t * 3.6; if (M.v) b.g.set(-.27 * M.s, -.5, -.3); mist(M, b, [-.03 + Math.cos(a) * .075, -.10 + Math.sin(a) * .085, -.54], [.15, -.05 + Math.sin(a) * .2, -1], [.95, .28, .05], 1); b.d = DEDOS.punho; return 20 },
+  // corda do gerador: puxa forte, volta devagar
+  corda(M, pr, b, s, t) { const n = t * 1.15 % 1, p = suav(.0, .28, n) * (1 - suav(.42, .95, n)); mist(M, b, [-.05 - p * .13, -.20 + p * .10, -.60 + p * .32], [.12, -.18 + p * .3, -.97], [.94, .32, .05], 1); b.d = DEDOS.punho; return 19 },
+  amarra(M, pr, b, s, t) { const a = pr * 15; mist(M, b, [-.04 + Math.cos(a) * .07, -.06 + Math.sin(a) * .055, -.46 - Math.sin(a) * .03], [.35, .1 + Math.sin(a) * .5, -.9], [.8, .5, .2 * Math.cos(a)], suav(0, .1, pr)); return 14 },
+  // a outra mão ajuda no nó: segura a ponta e puxa contra
+  amarraE(M, pr, b, s, t) { const a = pr * 15 + 2.6, e = suav(0, .1, pr) * (1 - suav(.94, 1, pr)); mist(M, b, [-.02 + Math.cos(a) * .05, -.10 + Math.sin(a) * .045, -.47 + Math.sin(a) * .03], [.35, .15 + Math.sin(a) * .4, -.9], [.8, .45, .2 * Math.cos(a)], e); b.d = Math.sin(a) > -.2 ? DEDOS.punho : DEDOS.aperta; return 14 },
+  ajuda(M, pr, b, s, t) { if (M.v) b.g.set(-.27 * M.s, -.5, -.3); mist(M, b, [-.08, -.17 + Math.sin(t * 3) * .02, -.58], [.25, -.55, -.8], [.8, .3, -.3], 1); b.d = DEDOS.bola; return 12 },
+  mexe(M, pr, b, s, t) { if (M.v) b.g.set(-.27 * M.s, -.5, -.3); mist(M, b, [-.05 + Math.sin(t * 7) * .03, -.12 + Math.sin(t * 11) * .015, -.58], [.2, .05 + Math.sin(t * 6) * .15, -.97], [.8, .5, .1], 1); b.d = Math.sin(t * 7) > 0 ? DEDOS.aperta : DEDOS.solta; return 14 },
+};
+
+// o que a mão faz com cada alvo: [mão, movimento, o que aparece na esquerda]
+function usoDe(k, v, S, w, a) {
+  if (!k) return null; const n = +(k.match(/\d+$/) || [0])[0]; if (k.startsWith('ger')) return ['L', 'corda']; if (k === 'cer') return S.cer < 1 && v === 6 ? ['R', 'alicate'] : null; if (k === 'pmot') return v > 22 && v < 27 && !(S.por >> v - 19 & 1) ? ['R', 'coloca'] : ['L', 'gira'];
+  if (k === 'ptab') return v === 21 && (S.por & 7) !== 7 ? ['R', 'pecabra'] : v === 22 ? ['R', 'chave'] : null; if (k === 'tunt') return ['R', 'pecabra']; if (k === 'tun') return S.tun ? null : ['L', 'chave', 'c3']; if (k.startsWith('tra')) { const f = TRAN[w.tran[n].t].f; return ['R', f === 28 ? 'fenda' : f === 29 ? 'marreta' : 'pecabra'] }
+  if (k.startsWith('folha')) { const l = w.doors[n].lock; if (S.doors[n] !== 2) return null; return w.locks[l].tab || !(S.keys >> l & 1) ? ['R', 'pecabra'] : ['L', 'chave', 'c' + l] } if (k === 'carro') return S.car !== 31 && v > 0 && v < 6 ? ['R', 'coloca'] : ['L', 'chave', 'c0']; if (k.startsWith('rev')) return ['L', 'ajuda']; if (k === 'poc') return ['R', 'amarra']; return ['L', 'mexe'];
+}
+// a ferramenta que aquele alvo pede: o jogo já troca para ela sozinho
+function pedeDe(k, S, w, a) {
+  if (!k) return 0; const n = +(k.match(/\d+$/) || [0])[0], t = v => tem(a, v) ? v : 0; if (k === 'cer') return S.cer < 1 ? t(6) : 0; if (k === 'pmot') return [23, 24, 25, 26].find(v => tem(a, v) && !(S.por >> v - 19 & 1)) || 0; if (k === 'ptab') return (S.por & 7) !== 7 ? t(21) : S.por & 8 ? 0 : t(22); if (k === 'tunt') return t(21); if (k.startsWith('tra')) return t(TRAN[w.tran[n].t].f); if (k === 'poc') return t(30);
+  if (k.startsWith('folha')) { const l = w.doors[n].lock; return S.doors[n] === 2 && w.locks[l].tab ? t(21) : 0 } if (k === 'carro') return S.car === 31 ? 0 : a.iv.find(v => v > 0 && v < 6) || 0; return 0;
+}
