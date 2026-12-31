@@ -130,7 +130,10 @@ class Bot {
     this.d.arte = L.ARTE; this.guarda() }
   // versões que já estão no canal: se a memória sumir, nada sai repetido
   async jaSaiu(c) { const l = this.casa.posso(c, P.Ver | P.Historico) ? await this.pede('GET', `/channels/${c.id}/messages?limit=50`).catch(() => []) : [], s = new Map(); for (const m of l) { const t = /##[^\n]{0,60}?vers[ãa]o (\d+(?:\.\d+)?)/i.exec(JSON.stringify([m.content, m.components])); if (t && !s.has(t[1])) s.set(t[1], m) } return s }
-  async versao() { const m = await this.pegaVersao(); if (!(m.n > (this.d.n || 0))) return; const c = this.ch.novidades; if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; // quem ficou para trás também aparece, da mais velha para a mais nova: no máximo três
+  async versao() { const m = await this.pegaVersao(); await this.postaVersao(m); if (this.d.n >= m.n && this.d.sobre !== m.v && this._sobre !== m.v) { this._sobre = m.v; await this.sobre(m.v); this.d.sobre = m.v; this.guarda() } }
+  // o "Sobre mim" do bot diz a versão que está no ar
+  async sobre(v) { const a = await this.pede('GET', '/applications/@me'), d = String(a.description || '').replace(/\s*Versão [\d.]+ no ar\.\s*$/, ''), n = `${d}\n\nVersão ${v} no ar.`.trim(); if (n !== a.description && n.length <= 400) await this.pede('PATCH', '/applications/@me', { corpo: { description: n } }) }
+  async postaVersao(m) { if (!(m.n > (this.d.n || 0))) return; const c = this.ch.novidades; if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; // quem ficou para trás também aparece, da mais velha para a mais nova: no máximo três
     const foi = await this.jaSaiu(c), l = (await this.pegaNovas()).filter(x => x.n > (this.d.n || 0) && x.n < m.n).sort((a, b) => a.n - b.n).slice(-2); for (const x of [...l, m]) { if (!foi.has(x.v)) { await this.manda(c.id, L.versaoNova(x, this.em, x === m)); this.diz(`Avisei da versão ${x.v}.`) } this.d.n = x.n; this.guarda() } }
 
   // ---------- quem chega e quem sai ----------
