@@ -11,8 +11,8 @@ const um = a => a[crypto.randomInt(a.length)], curto = (s, n) => (s = String(s ?
 const nomeDe = u => u?.global_name || u?.username || 'alguém';
 
 class Bot {
-  constructor({ token, api, cdn = 'https://cdn.discordapp.com', diz = console.log, versao = `${SITE}/atual/pc.json`, miolo = '' }) {
-    this.diz = diz; this.cdn = cdn; this.urlVersao = versao; this.miolo = miolo; this.disc = new Disc({ token, api, diz }); this.pede = (M, r, o) => this.disc.pede(M, r, o); this.d = this.novo(); this.anel = new Map(); this.ras = new Map(); this.freio = new Map(); this.tempos = []; this.emo = {}; this.cg = {}; this.ch = {}; this.nasci = Date.now();
+  constructor({ token, api, cdn = 'https://cdn.discordapp.com', diz = console.log, versao = `${SITE}/atual/pc.json`, novas = '', miolo = '' }) {
+    this.diz = diz; this.cdn = cdn; this.urlVersao = versao; this.urlNovas = novas || versao.replace(/atual\/[^/]*$/, 'bot/novidades.json'); this.miolo = miolo; this.disc = new Disc({ token, api, diz }); this.pede = (M, r, o) => this.disc.pede(M, r, o); this.d = this.novo(); this.anel = new Map(); this.ras = new Map(); this.freio = new Map(); this.tempos = []; this.emo = {}; this.cg = {}; this.ch = {}; this.nasci = Date.now();
     this.em = { b: n => this.emo[n] ? { id: this.emo[n], name: n } : { name: L.EMOJIS[n] }, t: n => this.emo[n] ? `<:${n}:${this.emo[n]}>` : L.EMOJIS[n] }; this.adm = Painel(this);
   }
   escapa(s) { return esc(s) }
@@ -35,7 +35,7 @@ class Bot {
   async entrou() {
     this.jaTentei = true; if (this.pronto || this.entrando) return; this.entrando = true; try {
       this.acha(); await this.abreDados().catch(e => this.diz('Não consegui ler a memória: ' + e.message)); await this.pede('PUT', `/applications/${L.APP}/guilds/${this.casa.id}/commands`, { corpo: COMANDOS }); await this.emojis().catch(e => this.diz('Emojis: ' + e.message));
-      this.pronto = true; this.diz(`Ligado no servidor ${this.casa.nome}, com ${this.casa.gente} pessoas.`); if (this.d.plano !== PLANO) await this.arruma().catch(e => this.diz(e.message)); await this.versao().catch(e => this.diz('Versão: ' + e.message)); await this.confere().catch(() => { });
+      this.pronto = true; this.diz(`Ligado no servidor ${this.casa.nome}, com ${this.casa.gente} pessoas.`); if (this.d.plano !== PLANO) await this.arruma().catch(e => this.diz(e.message)); await this.arte().catch(e => this.diz('Figuras: ' + e.message)); await this.versao().catch(e => this.diz('Versão: ' + e.message)); await this.confere().catch(() => { });
       const cada = (s, f) => { const t = setInterval(() => Promise.resolve().then(f).catch(e => this.diz(e.message)), s * 1000); this.tempos.push(t) }; cada(600, () => this.disc.humor(this.humor())); cada(300, () => this.versao()); cada(20, () => this.relogio())
     } finally { this.entrando = false }
   }
@@ -120,8 +120,18 @@ class Bot {
   async atualizaPainel(k, canal) { let foi = false; for (const x of [...this.d.paineis[k] || []]) if (!canal || x.c === canal) try { await this.troca(x.c, x.m, this.monta(k)); foi = true } catch (e) { if (e.code === 10008 || e.code === 10003 || e.code === 50001) { this.d.paineis[k] = this.d.paineis[k].filter(y => y !== x); this.guarda() } else throw e } return foi }
 
   // ---------- novidades do jogo ----------
-  async pegaVersao() { return this.v = JSON.parse(JSON.parse((await pega(this.urlVersao + '?t=' + Date.now(), 2e6, 15000)).toString()).m) }
-  async versao() { const m = await this.pegaVersao(); if (!(m.n > (this.d.n || 0))) return; const c = this.ch.novidades; if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; await this.manda(c.id, this.monta('novidades')); this.d.n = m.n; this.guarda(); this.diz(`Avisei da versão ${m.v}.`) }
+  async pegaVersao() { const v = JSON.parse(JSON.parse((await pega(this.urlVersao + '?t=' + Date.now(), 2e6, 15000)).toString()).m), x = (await this.pegaNovas()).find(x => x.n === v.n); return this.v = { n: v.n, v: v.v, nota: v.nota || [], foto: !!x?.foto } }
+  // a lista de todas as versões, com foto. Sem ela, vale só a última
+  async pegaNovas() { try { const l = JSON.parse((await pega(this.urlNovas + '?t=' + Date.now(), 1e6, 15000)).toString()); return Array.isArray(l) ? l.filter(x => Number.isInteger(x?.n) && typeof x.v === 'string' && Array.isArray(x.nota) && x.nota.every(t => typeof t === 'string')) : [] } catch { return [] } }
+  // as figuras do site mudaram: refaz os painéis que já estão no servidor
+  async arte() { if ((this.d.arte | 0) === L.ARTE) return; for (const k of Object.keys(L.PAINEIS)) if (k !== 'novidades') await this.atualizaPainel(k).catch(e => this.diz(`Painel ${k}: ${e.message}`));
+    // recado antigo que saiu sem foto ganha a foto
+    const c = this.ch.novidades, ls = c ? await this.pegaNovas() : []; if (ls.length) for (const [v, m] of await this.jaSaiu(c)) { const x = ls.find(x => x.v === v && x.foto); if (x && m.author?.id === this.disc.eu.id && !JSON.stringify(m.components).includes('/bot/n/')) await this.troca(c.id, m.id, L.versaoNova(x, this.em, ls.every(y => y.n <= x.n))).catch(e => this.diz('Foto da versão ' + v + ': ' + e.message)) }
+    this.d.arte = L.ARTE; this.guarda() }
+  // versões que já estão no canal: se a memória sumir, nada sai repetido
+  async jaSaiu(c) { const l = this.casa.posso(c, P.Ver | P.Historico) ? await this.pede('GET', `/channels/${c.id}/messages?limit=50`).catch(() => []) : [], s = new Map(); for (const m of l) { const t = /##[^\n]{0,60}?vers[ãa]o (\d+(?:\.\d+)?)/i.exec(JSON.stringify([m.content, m.components])); if (t && !s.has(t[1])) s.set(t[1], m) } return s }
+  async versao() { const m = await this.pegaVersao(); if (!(m.n > (this.d.n || 0))) return; const c = this.ch.novidades; if (!c || !this.casa.posso(c, P.Ver | P.Escrever)) return; // quem ficou para trás também aparece, da mais velha para a mais nova: no máximo três
+    const foi = await this.jaSaiu(c), l = (await this.pegaNovas()).filter(x => x.n > (this.d.n || 0) && x.n < m.n).sort((a, b) => a.n - b.n).slice(-2); for (const x of [...l, m]) { if (!foi.has(x.v)) { await this.manda(c.id, L.versaoNova(x, this.em, x === m)); this.diz(`Avisei da versão ${x.v}.`) } this.d.n = x.n; this.guarda() } }
 
   // ---------- quem chega e quem sai ----------
   fotoDe(u, t = 256) { return u.avatar ? `${this.cdn}/avatars/${u.id}/${u.avatar}.png?size=${t}` : `${this.cdn}/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png` }
@@ -169,7 +179,7 @@ class Bot {
   qualPainel(i) { for (const [k, l] of Object.entries(this.d.paineis)) if (l.some(x => x.m === i.message?.id)) return k }
   async publico(i, b) {
     if (b === 'versao') { if (!this.v) await this.pegaVersao(); return this.fala(i, this.monta('novidades')) }
-    if (b === 'monstro') { const m = L.MONSTROS[+i.data.values[0]], k = this.qualPainel(i); if (k) await this.pagina(i, this.monta(k)); return this.fala(i, caixa(COR.sangue, foto(`${SITE}/f/${m.f}.webp`), txt(`## ${this.em.t(m.e)} ${m.n}\n${m.d}\n\n**Para escapar:** ${m.s}`))) }
+    if (b === 'monstro') { const m = L.MONSTROS[+i.data.values[0]], k = this.qualPainel(i); if (k) await this.pagina(i, this.monta(k)); return this.fala(i, caixa(COR.sangue, foto(`${SITE}/f/${m.f}.webp?a=${L.ARTE}`), txt(`## ${this.em.t(m.e)} ${m.n}\n${m.d}\n\n**Para escapar:** ${m.s}`))) }
     if (b === 'susto') return this.fala(i, caixa(COR.sangue, txt(`${this.em.t('caveira')} Quem vai levar o susto?`), fila({ type: 5, custom_id: 'p:quem', placeholder: 'Escolha a pessoa', min_values: 1, max_values: 1 })));
     if (b === 'quem') { const q = i.data.values[0], falta = this.calma(i, 'susto', 40), c = this.ch.conversa; if (falta) return this.pagina(i, caixa(COR.cobre, txt(`Espere ${falta} segundos para dar outro susto.`))); if (!c) return this.pagina(i, caixa(COR.cobre, txt('Não achei o canal de conversa.'))); await this.pagina(i, caixa(COR.sangue, txt(`${this.em.t('certo')} O susto foi para <#${c.id}>.`))); return this.manda(c.id, [caixa(COR.sangue, txt(`${this.em.t(um(['olho', 'sangue', 'caveira', 'guizo', 'noiva', 'comprido', 'costurado']))} ${um(L.SUSTOS).replace('{q}', `<@${q}>`)}`))], { marca: { users: [q] } }) }
   }

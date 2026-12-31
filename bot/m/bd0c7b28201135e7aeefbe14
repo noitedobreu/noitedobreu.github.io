@@ -72,7 +72,10 @@ const CHEGADA = ['{pessoa} acendeu a lanterna. Tomara que tenha pilha.', '{pesso
 const ASSUNTOS = { duvida: ['Tenho uma dúvida', 'ideia'], denuncia: ['Quero denunciar', 'escudo'], parceria: ['Parceria', 'gente'], outro: ['Outro assunto', 'ticket'] };
 
 // ---------- painéis que o adm manda para um canal ----------
-const faixa = n => foto(`${SITE}/bot/${n}.jpg`), baixar = em => [lk('Baixar o jogo', SITE + '/#baixar', em.b('baixar')), lk('Ver o site', SITE, em.b('olho'))];
+// ARTE sobe quando as figuras do site mudam: o endereço novo obriga o Discord a buscar a figura de novo
+const ARTE = 2, faixa = n => foto(`${SITE}/bot/${n}.jpg?a=${ARTE}`), baixar = em => [lk('Baixar o jogo', SITE + '/#baixar', em.b('baixar')), lk('Ver o site', SITE, em.b('olho'))];
+// o recado de uma versão: a foto dela, o que mudou e, na mais nova, os botões
+const versaoNova = (x, em, ultima) => [caixa(COR.luz, x.foto ? foto(`${SITE}/bot/n/${x.n}.jpg`) : faixa('novidades'), txt(`## ${em.t('megafone')} ${ultima ? 'Saiu a versão' : 'Versão'} ${x.v}\n${x.nota.map(t => `${em.t('seta')} ${t}`).join('\n')}${ultima ? '\n\nJá tem o jogo? É só abrir com internet que ele se atualiza sozinho.' : ''}`), ultima ? fila(baixar(em)) : null)];
 const PAINEIS = {
   painel: { nome: 'Painel completo', e: 'lanterna', canal: 'painel', dica: 'Baixar, abrir sala, bug, ideia, ajuda, cargos e monstros, tudo junto', monta: ({ em }) => [caixa(COR.luz, faixa('painel'), txt('Tudo do jogo fica aqui. É só tocar, não precisa escrever nada.'), risco(),
     txt(`### ${em.t('porta')} Jogar`), fila(lk('Baixar o jogo', SITE + '/#baixar', em.b('baixar')), bt('Abrir uma sala', 'f:sala', VERDE, em.b('porta')), bt('O que mudou', 'p:versao', CINZA, em.b('megafone'))),
@@ -86,7 +89,7 @@ const PAINEIS = {
   baixar: { nome: 'Baixar o jogo', e: 'baixar', canal: 'baixarojogo', dica: 'Os links do PC e do Android', monta: ({ em }) => [caixa(COR.luz, faixa('baixar'), txt(`${em.t('pc')} **Computador:** Windows 10 ou 11.\n${em.t('celular')} **Celular:** Android 7 ou mais novo.\n\nÉ de graça. Você baixa uma vez só: depois, o jogo se atualiza sozinho quando você abre.\n\nQuem está no celular joga na mesma sala de quem está no PC.`), fila(baixar(em)))] },
   sala: { nome: 'Achar sala', e: 'porta', canal: 'acharsala', dica: 'Botão para chamar gente para a sua sala', monta: ({ em }) => [caixa(COR.verde, faixa('sala'), txt('No jogo, toque em **Online com amigos** e em **Criar sala**. Aparece um código de quatro letras.\n\nToque no botão aqui embaixo e coloque o código. Eu aviso todo mundo e mostro quem vai.'), fila(bt('Abrir uma sala', 'f:sala', VERDE, em.b('porta'))))] },
   suporte: { nome: 'Suporte', e: 'ticket', canal: 'suporte', dica: 'Abre um canal só da pessoa com a equipe', monta: ({ em }) => [caixa(COR.cobre, faixa('suporte'), txt('Escolha o assunto. Eu abro um canal que só você e a equipe enxergam.'), fila(Object.entries(ASSUNTOS).map(([k, [n, e]]) => bt(n, 'tk:abre:' + k, CINZA, em.b(e)))))] },
-  novidades: { nome: 'Última novidade', e: 'megafone', canal: 'novidades', solto: true, dica: 'O que mudou na versão mais nova do jogo', monta: ({ em, v }) => [caixa(COR.luz, faixa('novidades'), txt(`## Saiu a versão ${v?.v || 'nova'}\n${(v?.nota || []).map(t => `${em.t('seta')} ${t}`).join('\n')}\n\nJá tem o jogo? É só abrir com internet que ele se atualiza sozinho.`), fila(baixar(em)))] }
+  novidades: { nome: 'Última novidade', e: 'megafone', canal: 'novidades', solto: true, dica: 'O que mudou na versão mais nova do jogo', monta: ({ em, v }) => versaoNova({ v: 'nova', nota: [], ...v }, em, true) }
 };
 const partes = (l, n) => l.length ? [l.slice(0, n), ...partes(l.slice(n), n)] : [];
 
@@ -101,4 +104,4 @@ const FORM = {
   sala: () => form('sala', 'Abrir uma sala', campo('Código da sala', 'codigo', { min: 4, max: 6, dica: 'As quatro letras que aparecem no jogo' }), campo('Quer deixar um recado?', 'recado', { opcional: true, max: 200, dica: 'Capítulo 2, no difícil' })),
   ajuda: k => form('ajuda:' + k, ASSUNTOS[k][0], campo('Conte o que aconteceu', 'texto', { longa: true, min: 5 }), arquivo('Foto, se ajudar', 'foto', false))
 };
-module.exports = { SITE, APP, SERVIDOR, CONVITE, COR, CARGOS, CANAIS, PAINEIS, EMOJIS, DO_SERVIDOR, MONSTROS, SUSTOS, CHEGADA, ASSUNTOS, FORM, CINZA, VERDE, VERMELHO, gotica, chave, tipo, partes, txt, risco, espaco, mini, foto, sec, caixa, fila, bt, lk, menu, mcanal, mcargo, form, campo, escolha, arquivo, rot, faixa };
+module.exports = { SITE, APP, SERVIDOR, CONVITE, COR, CARGOS, CANAIS, PAINEIS, EMOJIS, DO_SERVIDOR, MONSTROS, SUSTOS, CHEGADA, ASSUNTOS, FORM, CINZA, VERDE, VERMELHO, gotica, chave, tipo, partes, txt, risco, espaco, mini, foto, sec, caixa, fila, bt, lk, menu, mcanal, mcargo, form, campo, escolha, arquivo, rot, faixa, ARTE, versaoNova };
