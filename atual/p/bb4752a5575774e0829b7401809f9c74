@@ -1,0 +1,92 @@
+// Conta de luz barata, para o gráfico Baixo e para o celular: a lanterna ainda brilha no molhado, o resto só clareia.
+// objeto parado não refaz a conta de onde está: só quem mudou de lugar, giro ou tamanho
+{
+  const P = THREE.Object3D.prototype, faz = P.updateMatrix, poe = P.add; P.updateMatrix = function () {
+    const p = this.position, q = this.quaternion, s = this.scale, c = this._cm; if (c) { if (c[0] === p.x && c[1] === p.y && c[2] === p.z && c[3] === q._x && c[4] === q._y && c[5] === q._z && c[6] === q._w && c[7] === s.x && c[8] === s.y && c[9] === s.z) return } const n = c || (this._cm = new Float64Array(10)); n[0] = p.x; n[1] = p.y; n[2] = p.z; n[3] = q._x; n[4] = q._y; n[5] = q._z; n[6] = q._w; n[7] = s.x; n[8] = s.y; n[9] = s.z; faz.call(this)
+  }; P.add = function (...L) { for (const o of L) if (o?.isObject3D) o.matrixWorldNeedsUpdate = true; return poe.apply(this, L) };
+}
+const Leve = {
+  on: false, o: null,
+  liga(v) {
+    const S = THREE.ShaderChunk, K = ['lights_fragment_begin', 'lights_physical_fragment', 'lights_physical_pars_fragment']; if (!this.o) { this.o = {}; for (const k of K) this.o[k] = S[k]; this.l = this.faz(this.o) } this.on = !!v; for (const k of K) S[k] = (v ? this.l : this.o)[k]
+  },
+  // lâmpada por vértice: serve para o que tem muito vértice e pouca parede lisa (móveis, folhas)
+  vert(s, onda = '0.') {
+    s.vertexShader = `#define LV_VERT
+varying vec3 vLp;
+#if NUM_POINT_LIGHTS > 0
+struct PointLight{vec3 position;vec3 color;float distance;float decay;vec3 cx0;vec3 cx1;vec3 fd;float fc;};uniform PointLight pointLights[NUM_POINT_LIGHTS];
+float lvOnda=0.;
+vec3 lvPV(const in PointLight l,const in vec3 P,const in vec3 N,const in vec3 pw){vec3 L=l.position-P;float d2=dot(L,L),R=l.distance;if(d2>=R*R)return vec3(0.);if(l.cx0.y>.5){bool den=pw.x>l.cx0.x&&pw.x<l.cx1.x&&pw.z>l.cx0.z&&pw.z<l.cx1.z;if(den!=(l.cx0.y<1.5))return vec3(0.);}float d=sqrt(d2),k=l.fc>0.?.11+.89*smoothstep(l.fc,mix(l.fc,1.,.72),-dot(L,l.fd)/d):1.;return l.color*(k*pow(1.-d/R,l.decay)*clamp((dot(N,L)/d+lvOnda)/(1.+lvOnda),0.,1.));}
+#endif
+` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+vLp=vec3(0.);
+#if NUM_POINT_LIGHTS > 0
+{ lvOnda=${onda}; vec4 pW=vec4(transformed,1.);
+#ifdef USE_INSTANCING
+pW=instanceMatrix*pW;
+#endif
+pW=modelMatrix*pW; vec3 nV=normalize(transformedNormal);
+#pragma unroll_loop_start
+for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+vLp+=lvPV(pointLights[ i ],mvPosition.xyz,nV,pW.xyz);
+}
+#pragma unroll_loop_end
+}
+#endif`); s.fragmentShader = '#define LV_VERT\nvarying vec3 vLp;\n' + s.fragmentShader
+  },
+  faz(o) {
+    const re = o.lights_physical_pars_fragment, i = re.indexOf('void RE_Direct_Physical('), j = re.indexOf('void RE_IndirectDiffuse_Physical('); if (i < 0 || j < 0) return o;
+    const pars = re.slice(0, i) + `float lvW = 0.0;
+void RE_Direct_Physical( const in IncidentLight directLight, const in GeometricContext geometry, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+	float nl = dot( geometry.normal, directLight.direction );
+	reflectedLight.directDiffuse += saturate( ( nl + lvW ) / ( 1.0 + lvW ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+	if ( material.roughness < 0.92 && nl > 0.0 ) {
+		vec3 h = normalize( directLight.direction + geometry.viewDir );
+		float nh = saturate( dot( geometry.normal, h ) ), lh = saturate( dot( directLight.direction, h ) ), a = material.roughness * material.roughness, a2 = a * a, d = nh * nh * ( a2 - 1.0 ) + 1.00001;
+		reflectedLight.directSpecular += nl * directLight.color * material.specularColor * min( a2 / ( d * d ) * 0.25 / max( 0.1, lh * lh ) * RECIPROCAL_PI, 1.1 );
+	}
+}
+#if NUM_POINT_LIGHTS > 0
+vec3 lvPonto( const in PointLight l, const in vec3 P, const in vec3 N, const in vec3 pw ) {
+	vec3 L = l.position - P; float d2 = dot( L, L ), R = l.distance;
+	if ( d2 >= R * R ) return vec3( 0.0 );
+	if ( l.cx0.y > 0.5 ) { bool den = pw.x > l.cx0.x && pw.x < l.cx1.x && pw.z > l.cx0.z && pw.z < l.cx1.z; if ( den != ( l.cx0.y < 1.5 ) ) return vec3( 0.0 ); }
+	float d = sqrt( d2 ), k = l.fc > 0.0 ? 0.11 + 0.89 * smoothstep( l.fc, mix( l.fc, 1.0, 0.72 ), - dot( L, l.fd ) / d ) : 1.0;
+	return l.color * ( k * pow( 1.0 - d / R, l.decay ) * saturate( ( dot( N, L ) / d + lvW ) / ( 1.0 + lvW ) ) );
+}
+#endif
+` + re.slice(j) + `
+#ifndef USE_ENVMAP
+#undef RE_IndirectSpecular
+#endif
+`;
+    const fis = `#if defined( USE_CLEARCOAT ) || defined( IOR )
+${o.lights_physical_fragment}
+#else
+PhysicalMaterial material;
+material.diffuseColor = diffuseColor.rgb * ( 1.0 - metalnessFactor );
+material.roughness = clamp( roughnessFactor, 0.0525, 1.0 );
+material.specularColor = mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor );
+material.specularF90 = 1.0;
+#endif
+`;
+    let b = o.lights_fragment_begin; const p0 = b.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )'), p1 = b.indexOf('#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )');
+    b = b.slice(0, p0) + `#if ( NUM_POINT_LIGHTS > 0 ) && defined( LV_VERT )
+	reflectedLight.directDiffuse += vLp * BRDF_Lambert( material.diffuseColor );
+#elif ( NUM_POINT_LIGHTS > 0 )
+	{
+		vec3 lvP = geometry.position * mat3( viewMatrix ) + cameraPosition, lvS = vec3( 0.0 );
+		#pragma unroll_loop_start
+		for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+			lvS += lvPonto( pointLights[ i ], geometry.position, geometry.normal, lvP );
+		}
+		#pragma unroll_loop_end
+		reflectedLight.directDiffuse += lvS * BRDF_Lambert( material.diffuseColor );
+	}
+#endif
+` + b.slice(p1);
+    b = b.replace('irradiance += getLightProbeIrradiance( lightProbe, geometry.normal );', ''); const d0 = b.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), d1 = b.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )'); if (d0 > 0 && d1 > d0) b = b.slice(0, d0) + b.slice(d0, d1).replace('RE_Direct( directLight, geometry, material, reflectedLight );', 'reflectedLight.directDiffuse += saturate( ( dot( geometry.normal, directLight.direction ) + lvW ) / ( 1.0 + lvW ) ) * directLight.color * BRDF_Lambert( material.diffuseColor );') + b.slice(d1);
+    const sp = 'RE_Direct( directLight, geometry, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n'; b = b.replace(sp, 'if ( directLight.visible ) ' + sp); return { lights_fragment_begin: b, lights_physical_fragment: fis, lights_physical_pars_fragment: pars }
+  }
+};
