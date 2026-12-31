@@ -1,0 +1,61 @@
+// Movimentos do jogador: a perna do chute, a mão que vai até a coisa de verdade, entrar e sair do esconderijo, correr e prender o ar.
+{
+const P = World.prototype, sv = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }, _p = new THREE.Vector3, _q = new THREE.Quaternion, _r = new THREE.Quaternion, X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0);
+// ---------- perna direita em primeira pessoa ----------
+window.Perna = class {
+  constructor(onde) {
+    const o = clona('c' + SO), g = this.g = new THREE.Group, B = n => o.getObjectByName('Bip01_R_' + n), ok = /Bip01_R_(Thigh|Calf|Foot|Toe)/; g.add(o); o.rotation.y = Math.PI; o.zera(); g.updateMatrixWorld(true); const C = Braco.I;
+    o.traverse(m => { if (!m.isSkinnedMesh) return; const id = 'perna' + m.name + m.geometry.uuid; let I = C[id]; if (!I) { const G = m.geometry, si = G.attributes.skinIndex, sw = G.attributes.skinWeight, L = m.skeleton.bones.map(b => ok.test(b.name)), w = i => { let t = 0; for (const k of ['X', 'Y', 'Z', 'W']) if (L[si['get' + k](i)]) t += sw['get' + k](i); return t > .42 }, ix = []; for (let t = 0; t < G.index.count; t += 3) { const a = G.index.getX(t), b = G.index.getX(t + 1), c = G.index.getX(t + 2); if (w(a) && w(b) && w(c)) ix.push(a, b, c) } I = C[id] = new THREE.BufferAttribute(new Uint32Array(ix), 1) } const N = new THREE.BufferGeometry; N.attributes = m.geometry.attributes; N.index = I; m.geometry = N; m.frustumCulled = false; m.castShadow = m.receiveShadow = false; if (!I.count) m.visible = false });
+    const W = b => b.getWorldPosition(new THREE.Vector3), Q = b => b.getWorldQuaternion(new THREE.Quaternion), u = this.u = B('Thigh'), f = this.f = B('Calf'), h = this.h = B('Foot'), a = W(u), b = W(f), c = W(h); this.U0 = a; this.l1 = a.distanceTo(b); this.l2 = b.distanceTo(c); this.d1 = b.clone().sub(a).normalize(); this.d2 = c.clone().sub(b).normalize(); this.qu = Q(u); this.qf = Q(f); this.qh = Q(h); this.pq = Q(u.parent).invert(); this.a = new THREE.Vector3; this.b = new THREE.Vector3; this.c = new THREE.Vector3; this.q1 = new THREE.Quaternion; this.q2 = new THREE.Quaternion; this.t = 9; g.visible = false; onde.add(g)
+  }
+  // H quadril, T tornozelo, pol para onde o joelho aponta, fi quanto a ponta do pé sobe
+  pose(H, T, pol, fi) {
+    const { a, b, c, q1, q2 } = this, d = a.copy(T).sub(H); let l = d.length(); d.divideScalar(l); l = Math.min(l, (this.l1 + this.l2) * .995); this.g.position.copy(H).sub(this.U0); const x = clamp((this.l1 ** 2 + l * l - this.l2 ** 2) / (2 * l), -this.l1, this.l1), h = Math.sqrt(Math.max(0, this.l1 ** 2 - x * x)); b.copy(pol).addScaledVector(d, -pol.dot(d)).normalize(); c.copy(d).multiplyScalar(x).addScaledVector(b, h); const jo = c.clone(); c.normalize();
+    q1.setFromUnitVectors(this.d1, c); this.u.quaternion.copy(this.pq).multiply(q1).multiply(this.qu); const f0 = this.d2.clone().applyQuaternion(q1), dw = d.clone().multiplyScalar(l).sub(jo).normalize(); q2.setFromUnitVectors(f0, dw).multiply(q1).multiply(this.qf); _q.copy(q1).multiply(this.qu).invert(); this.f.quaternion.copy(_q).multiply(q2); _q.setFromAxisAngle(X1, fi).multiply(this.qh); this.h.quaternion.copy(q2).invert().multiply(_q)
+  }
+  chuta() { this.t = 0; this.bateu = 0 }
+  // levanta o joelho, estica, segura o tranco e recolhe
+  passo(dt) {
+    if (this.t > .92) { this.g.visible = false; return 0 } const t = this.t += dt, s = sv(0, .17, t) * (1 - sv(.58, .92, t)), e = sv(.17, .25, t) * (1 - sv(.42, .62, t)), tr = this.bateu ? Math.exp(-(t - .25) * 16) * Math.sin((t - .25) * 90) * .02 * (t > .25 ? 1 : 0) : 0; if (t > .92) { this.g.visible = false; return 0 } this.g.visible = true;
+    const H = _p.set(lerp(.17, .12, s), lerp(-1.05, -.56, s) + e * .06, lerp(.16, .04, s) - e * .16).clone(), T = new THREE.Vector3(lerp(lerp(.17, .10, s), .045, e), lerp(lerp(-1.75, -.60, s), -.165, e) + tr, lerp(lerp(.05, -.42, s), -.83, e) + tr); this.pose(H, T, new THREE.Vector3(.12, .75, -.65).normalize(), lerp(-.2, lerp(.25, 1.12, e), s)); return Math.max(s * .5, e)
+  }
+};
+// ---------- a mão vai até o ponto certo ----------
+// p: ponto do mundo, ou função que devolve o ponto a cada quadro. Devolve [x, y, distância] no espaço da mão
+window.naTela = S => { if (!S.cam) return null; const q = typeof S.p === 'function' ? S.p(_p) : _p.set(S.p[0], S.p[1], S.p[2]); q.applyMatrix4(S.cam.matrixWorldInverse); if (q.z < -.15) { const r = .5317 / Math.tan((S.cam.fov || 70) * Math.PI / 360); S.ul = [clamp(q.x / -q.z * r, -.62, .50), clamp(q.y / -q.z * r, -.46, .42), -q.z] } return S.ul || null };
+// ---------- armário com porta que abre ----------
+P.tiraArms = function () { this.arms = []; for (const n of ['arm_aco', 'arm_mad']) { if (!LOTE.m[n]) continue; for (const M of this.mv.l[n] || []) { const e = M.elements; this.arms.push({ n, M, x: e[12], z: e[14], cor: M.cor, ab: 0, al: 0, f: 0 }) } delete this.mv.l[n] } };
+const GA = {}, partesArm = (n, cor) => {
+  const k = n + '|' + (cor ?? ''); if (GA[k]) return GA[k]; const o = LOTE.geoDe(n), A = o.attributes.position, I = o.index, L = [[], [], []], hx = n === 'arm_aco' ? .445 : .432; for (let i = 0; i < I.count; i += 3) { const v = [0, 1, 2].map(q => I.getX(i + q)), c = j => (A['get' + j](v[0]) + A['get' + j](v[1]) + A['get' + j](v[2])) / 3, x = c('X'), y = c('Y'), z = c('Z'), zm = Math.min(...v.map(q => A.getZ(q))); L[zm > .352 && z > .358 && Math.abs(x) < hx + .012 && y > (n === 'arm_aco' ? .082 : .175) && y < (n === 'arm_aco' ? 2.045 : 1.925) ? x < 0 ? 1 : 2 : 0].push(...v) }
+  let cam = o.attributes.cam; if (cor !== undefined && cor !== null) { const c = [cor >> 16 & 255, cor >> 8 & 255, cor & 255].map(x => Math.sqrt(Math.pow(x / 255, 2.2)) * 255), a = new Uint8Array(cam.array); for (let i = 0; i < a.length; i += 4) for (let q = 0; q < 3; q++) a[i + q] = c[q]; cam = new THREE.BufferAttribute(a, 4, true) }
+  return GA[k] = Object.assign(L.map(ix => { const g = new THREE.BufferGeometry; for (const q in o.attributes) g.setAttribute(q, q === 'cam' ? cam : o.attributes[q]); g.setIndex(ix); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.5); g.boundingBox = o.boundingBox; g.userData.fixo = true; return g }), { hx })
+};
+P.montaArms = function (G) { for (const q of this.arms || []) { const [c, e, d] = partesArm(q.n, q.cor), hx = partesArm(q.n, q.cor).hx, o = q.o = new THREE.Group, M = g => { const m = new THREE.Mesh(g, LOTE.mat.o); m.castShadow = m.receiveShadow = true; return m }; o.applyMatrix4(q.M); o.add(M(c)); q.p = [[e, -1], [d, 1]].map(([g, s]) => { const pv = new THREE.Group, m = M(g); pv.position.set(s * hx, 0, .372); m.position.set(-s * hx, 0, -.372); pv.add(m); o.add(pv); return pv }); q.s = this.sala(q.x + Math.sin(o.rotation.y) * .6, q.z + Math.cos(o.rotation.y) * .6)[0]; G.add(o) } };
+P.animaArms = function (dt) { for (const q of this.arms || []) { if (!q.o) continue; const v = this.vePerto(q, 34); q.o.visible = v; if (q.f > 0 && (q.f -= dt) <= 0) q.al = 0; if (q.ab === q.al) continue; q.ab = q.al > q.ab ? Math.min(q.al, q.ab + dt * 3.1) : Math.max(q.al, q.ab - dt * 3.4); const e = sv(0, 1, q.ab) * 1.62; q.p[0].rotation.y = -e; q.p[1].rotation.y = e } };
+P.armPerto = function (x, z) { let b = null, d = 1.3; for (const q of this.arms || []) { const e = hyp(q.x - x, q.z - z); if (e < d) { d = e; b = q } } return b };
+P.abreArm = function (x, z, t = .85) { const q = this.armPerto(x, z); if (q) { q.al = 1; q.f = t } return q };
+}
+// ---------- entrar e sair do esconderijo: a câmera faz o caminho inteiro ----------
+Object.assign(ACHA, {
+  transicao(dt, a, c, w, cam) {
+    const u = this.uCam || (this.uCam = { p: cam.position.clone(), yaw: cam.rotation.y, pit: cam.rotation.x, hd: a.hd }), sv = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) };
+    if (a.hd !== u.hd) { const en = a.hd >= 0, h = w.hides[en ? a.hd : u.hd]; if (h && !a.st && hyp(u.p.x - h.x, u.p.z - h.z) < 3 && !(this.scare > 0)) { const tipo = h.cama ? 'cama' : h.moita ? 'moita' : h.perua ? 'perua' : 'arm'; this.tr = { t: 0, d: en ? { cama: 1.15, moita: .62, perua: .95, arm: 1.12 }[tipo] : { cama: .85, moita: .5, perua: .6, arm: .72 }[tipo], en, h, tipo, p: u.p.clone(), yaw: u.yaw, pit: u.pit }; if (tipo === 'arm') { w.abreArm(h.x, h.z, en ? .74 : .80); const L = this.vm?.maos.L; if (en && L) L.faz('toca', .5, { cam, p: [h.x + h.nx * .45, 1.06, h.z + h.nz * .45] }) } if (tipo === 'cama') Som.toca('pano2', .5, 0, .8); if (tipo === 'moita') { Som.toca('pano1', .5, 0, 1.3); Som.toca('pano3', .5, 0, 1.2, .2) } } else this.tr = null; u.hd = a.hd }
+    const T = this.tr; if (T && ((T.t += dt) > T.d || a.st || this.scare > 0)) this.tr = null;
+    if (this.tr) {
+      const x = T.t / T.d, h = T.h, P1 = cam.position.clone(), y1 = cam.rotation.y, p1 = cam.rotation.x, F = (d, y) => _v2.set(h.x + h.nx * d, y, h.z + h.nz * d), ent = yawTo(-h.nx, -h.nz); let yaw, pit, rol = 0; const pos = cam.position, gira = (a, b, k) => a + angDiff(b, a) * k;
+      if (T.en && T.tipo === 'arm') { const k1 = sv(0, .30, x), k2 = sv(.28, .70, x); pos.copy(T.p).lerp(F(.98, 1.55), k1).lerp(P1, k2); pos.y -= Math.sin(k2 * Math.PI) * .07; yaw = gira(T.yaw, ent, k1); yaw += Math.PI * sv(.34, .78, x) * (angDiff(y1, ent + .01) >= 0 ? 1 : -1); if (x > .78) yaw = gira(yaw, y1, sv(.78, 1, x)); pit = lerp(T.pit, p1, sv(.1, .8, x)); rol = Math.sin(k2 * Math.PI) * .05 }
+      else if (T.en && T.tipo === 'cama') { const k1 = sv(0, .42, x), k2 = sv(.40, .96, x); pos.copy(T.p).lerp(F(1.05, .52), k1).lerp(P1, k2); if (x > .3) pos.y = Math.min(pos.y, lerp(1.2, .44, sv(.3, .55, x))); yaw = gira(T.yaw, ent, k1); yaw += Math.PI * sv(.50, .95, x) * (angDiff(y1, ent + .01) >= 0 ? 1 : -1); if (x > .92) yaw = gira(yaw, y1, sv(.92, 1, x)); pit = lerp(lerp(T.pit, -.30, k1), p1, k2); rol = Math.sin(sv(.45, .98, x) * Math.PI) * .55 }
+      else if (T.en) { const k = sv(0, 1, x); pos.copy(T.p).lerp(P1, k); pos.y -= Math.sin(k * Math.PI) * (T.tipo === 'perua' ? .16 : .28); yaw = gira(T.yaw, y1, sv(.15, 1, x)); pit = lerp(T.pit, p1, k) + Math.sin(k * Math.PI) * -.12; rol = Math.sin(k * Math.PI) * .07 }
+      else if (T.tipo === 'cama') { const k = sv(.0, .72, x), ky = sv(.34, 1, x); pos.set(lerp(T.p.x, P1.x, k), lerp(T.p.y, P1.y, ky), lerp(T.p.z, P1.z, k)); yaw = gira(T.yaw, y1, sv(.2, 1, x)); pit = lerp(T.pit, p1, x) + Math.sin(x * Math.PI) * .18; rol = Math.sin(k * Math.PI) * .16 }
+      else { const k = sv(T.tipo === 'arm' ? .26 : 0, 1, x); pos.copy(T.p).lerp(P1, k); pos.y -= Math.sin(k * Math.PI) * .05; yaw = gira(T.yaw, y1, k); pit = lerp(T.pit, p1, k); rol = Math.sin(k * Math.PI) * -.03 }
+      cam.rotation.set(pit, yaw, rol)
+    } else { u.p.copy(cam.position); u.yaw = cam.rotation.y; u.pit = cam.rotation.x }
+  },
+  // o pé varre as cadeiras soltas da frente
+  peChao() { const q = this.pe; if (!q || q.t < .17 || q.t > .34) return []; const c = this.ctl, s = -Math.sin(c.yaw), k = -Math.cos(c.yaw), d = .45 + (q.t - .17) * 5; return [{ x: c.x + s * d, z: c.z + k * d, vx: s * .08, vz: k * .08, r: .36 }] },
+  // chute: a perna sai na hora em que você aperta; o tranco balança a visão
+  chute(dt, a, c, cam, viv, calmo) {
+    if (!this.vm) return; const pe = this.pe || (this.pe = new Perna(this.vm.esq)); if (c.ab !== this._cab) { if (this._cab !== undefined && viv && !this.mon && (a.cd <= 0 || a.chT > .1) && a.hd < 0 && !a.lg && pe.t > .7) { pe.chuta(); const M = this.vm.maos; if (!M.L.v && !M.L.seq) M.L.faz('equil', .7, {}) } this._cab = c.ab }
+    const e = pe.passo(dt); if (e > 0 && !calmo) { cam.rotation.x += .05 * e; cam.rotation.z += -.022 * e; _v.set(0, .02, .05).applyQuaternion(cam.quaternion); cam.position.addScaledVector(_v, e) } this.kk = e
+  },
+});

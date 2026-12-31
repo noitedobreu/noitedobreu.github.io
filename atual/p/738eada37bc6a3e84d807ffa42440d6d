@@ -1,0 +1,13 @@
+// Quem é quem: textos e números dos personagens e monstros.
+const SO = 7, CORJ = ['#5cc07a', '#4d8df0', '#e8a24a', '#e0503c', '#b08cf0', '#f28a9a', '#9aa8b8', '#c8b060'];
+const CHARS = ['Dudu', 'Téo', 'Nanda', 'Caio', 'Lúcia', 'Jota', 'Bia', 'Tonho'].map((nome, i) => ({ id: 'dudu', nome, hab: 'Chute', cd: 20, desc: 'Empurra o bicho e deixa ele tonto por 3 s. Também abre porta no pé.', cor: CORJ[i] }));
+const MONS = [
+  { id: 'noiva', nome: 'A Noiva', hab: 'Grito', cd: 24, desc: 'Só anda quando ninguém está olhando para ela. Quando grita, as lanternas apagam.', mult: 1, rad: .32, h: 1.72 },
+  { id: 'comprido', nome: 'O Comprido', hab: 'Escuta', cd: 26, desc: 'Costuraram os olhos dele. Não enxerga nada, mas ouve tudo. Agache ou fique parado.', mult: .98, rad: .34, h: 2 },
+  { id: 'costurado', nome: 'O Costurado', hab: 'Bote', cd: 12, desc: 'Feito com pedaços de gente. Anda no teto e pula em linha reta. Vire a esquina.', mult: .98, rad: .4, h: 1.05 },
+  { id: 'guizo', nome: 'Guizo', hab: 'Caixinha de música', cd: 18, desc: 'O palhaço deixa caixinhas de música no chão. Se uma tocar, ele vem.', mult: 1, rad: .36, h: 1.85 },
+  { id: 'assombrado', nome: 'Assombrado', hab: 'Lamento', cd: 18, desc: 'Já foi seu amigo. O lamento mostra quem está por perto.', mult: .97, rad: .3, h: 1.55 },
+];
+let AM = null;
+function actorMats() { if (AM) return AM; if (!Tex.noise) Tex.init(); const c = Tex.plain('#e8e8e8', 40, 55, 60), b = Tex.bark(); return AM = { flat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, map: c, bumpMap: c, bumpScale: .004 }), glow: new THREE.MeshBasicMaterial({ vertexColors: true }), bark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, map: b, bumpMap: b, bumpScale: .03 }), shine: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .25, metalness: .3 }), hair: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }) } }
+
