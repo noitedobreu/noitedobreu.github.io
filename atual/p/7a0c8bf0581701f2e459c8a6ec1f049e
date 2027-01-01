@@ -1,0 +1,31 @@
+// Salas online do programa: ligação direta entre os computadores (PeerJS). O anfitrião repassa o estado de cada um.
+{
+  const OPC = window.__peerOpc || {}, PRE = 'noitedobreu-v112-', MAX = 7;
+  const limpa = o => { const r = {}; if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o).slice(0, 24)) if (!['__proto__', 'constructor', 'prototype'].includes(k)) r[k] = o[k]; return r };
+  class Sala {
+    constructor(p, eu, host) { this.p = p; this.eu = eu; this.host = host; this.my = {}; this.o = new Map; this.c = new Map; this.f = new Set; this.x = new Set; this.vivo = true; this.sujo = false; this.tk = setInterval(() => this.manda(), 40); this.sin = setInterval(() => { const n = Date.now(), parou = n - (this.ut || n) > 4500; this.ut = n; for (const c of [...this.c.values()]) { this.env(c, { t: 'i' }); if (parou) c.visto = n; if (n - (c.visto || (c.visto = n)) > 40000) { c.close(); c.some?.() } } }, 2000); if (typeof Voz !== 'undefined') Voz.entra(this) }
+    peers() { return [{ peer: this.eu, sameTab: true, isMe: true, kind: 'viewer', guest: false, by: null, presence: this.my }, ...[...this.o].map(([k, v]) => ({ peer: k, sameTab: false, isMe: false, kind: 'viewer', guest: false, by: null, presence: v }))] }
+    async presence(q) { const n = { ...this.my }; for (const k in q) { if (q[k] === null) delete n[k]; else n[k] = JSON.parse(JSON.stringify(q[k])) } this.my = n; this.sujo = true; this.avisa() }
+    manda() { if (!this.sujo || !this.vivo) return; this.sujo = false; for (const c of this.c.values()) this.env(c, { t: 'p', de: this.eu, v: this.my }) }
+    env(c, m) { try { if (c.open && (c.dataChannel?.bufferedAmount || 0) < 262144) c.send(m) } catch { } }
+    avisa() { if (this.ag) return; this.ag = true; setTimeout(() => { this.ag = false; for (const f of this.f) f({ peers: this.peers() }) }, 0) }
+    onPeers(f, e) { this.f.add(f); if (e) this.x.add(e); setTimeout(() => f({ peers: this.peers() }), 0); return () => { this.f.delete(f); this.x.delete(e) } }
+    recebe(c, m) {
+      c.visto = Date.now(); if (!m || typeof m !== 'object') return; const de = this.host ? c.peer : String(m.de);
+      if (m.t === 'p' && de !== this.eu) { const v = limpa(m.v); if (this.host) { delete v.h; delete v.cf; delete v.g; delete v.rg } this.o.set(de, v); if (this.host) for (const [k, d] of this.c) if (k !== de) this.env(d, { t: 'p', de, v }); this.avisa() }
+      if (m.t === 's' && !this.host) { this.o.delete(de); this.avisa() }
+    }
+    entra(c) { if (this.c.size >= MAX) { c.on('open', () => { c.send({ t: 'cheia' }); setTimeout(() => c.close(), 300) }); return } c.on('open', () => { this.c.set(c.peer, c); this.env(c, { t: 'p', de: this.eu, v: this.my }); for (const [k, v] of this.o) this.env(c, { t: 'p', de: k, v }) }); c.on('data', m => this.recebe(c, m)); const f = () => { if (!this.c.delete(c.peer)) return; this.o.delete(c.peer); for (const d of this.c.values()) this.env(d, { t: 's', de: c.peer }); this.avisa() }; c.some = f; c.on('close', f); c.on('error', f); c.on('iceStateChanged', s => { if (s === 'failed' || s === 'closed') f() }) }
+    cai() { if (!this.vivo) return; this.vivo = false; if (typeof Voz !== 'undefined' && Voz.sala === this) Voz.sai(); clearInterval(this.tk); clearInterval(this.sin); for (const e of [...this.x]) e({ code: 'revoked', message: 'caiu' }); this.p.destroy() }
+    async leave() { this.manda(); this.vivo = false; if (typeof Voz !== 'undefined' && Voz.sala === this) Voz.sai(); clearInterval(this.tk); clearInterval(this.sin); this.f.clear(); this.x.clear(); setTimeout(() => this.p.destroy(), 150) }
+  }
+  const entrar = nome => new Promise((ok, no) => {
+    const host = !!window.__breu?.Net.host, id = PRE + nome.replace(/^b-/, ''), p = host ? new Peer(id, OPC) : new Peer(OPC); let feito = false; const falha = m => { if (feito) return; feito = true; clearTimeout(tm); p.destroy(); no(Object.assign(new Error(m), { code: 'upstream_error', texto: m })) }, tm = setTimeout(() => falha('A conexão demorou demais. Confira a internet e tente de novo.'), 20000);
+    const pronto = s => { feito = true; clearTimeout(tm); ok(s) };
+    p.on('error', e => falha(e.type === 'peer-unavailable' ? 'Não achei essa sala. Confira o código. Se ele estiver certo, todo mundo precisa fechar e abrir o jogo, para ficar na mesma versão.' : e.type === 'unavailable-id' ? 'Esse código já está em uso. Crie a sala de novo.' : CEL ? 'Não deu para conectar. Confira a internet.' : 'Não deu para conectar. Confira a internet ou o firewall.'));
+    p.on('disconnected', () => { if (!p.destroyed) setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect() }, 1500) });
+    p.on('open', eu => { if (feito) return; if (host) { const s = new Sala(p, eu, true); p.on('connection', c => s.entra(c)); pronto(s) } else { const c = p.connect(id, { serialization: 'json', reliable: true }), s = new Sala(p, eu, false); c.on('open', () => { s.c.set(c.peer, c); s.sujo = true }); c.on('data', m => { if (m?.t === 'cheia') { clearInterval(s.tk); clearInterval(s.sin); falha('A sala está cheia.'); return } s.recebe(c, m); if (!feito && s.o.has(c.peer)) pronto(s) }); const f = () => { if (feito) s.cai(); else falha('Não deu para falar com o anfitrião.') }; c.some = f; c.on('close', f); c.on('error', f); c.on('iceStateChanged', q => { if (q === 'failed') f() }) } });
+  });
+  const lob = { peers: () => [], onPeers: f => { setTimeout(() => f({ peers: [] }), 0); return () => { } }, presence: async () => { }, join: entrar };
+  window.claude = window.claude || { use: async n => n === 'room' && window.Peer ? lob : null };
+}

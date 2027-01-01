@@ -1,0 +1,48 @@
+// Voz por aproximação: quem está perto ouve, quem está longe não. A parede abafa, e dá para saber de que lado vem.
+// Cada computador fala direto com os outros. O microfone só abre na primeira vez que alguém aperta Z.
+const Voz = {
+  sala: null, L: new Map, quer: false, on: false, nivel: 0, erro: '', vol: 1, usa: true, calado: false,
+  LONGE: 15, PAREDE: 9, // metros: até onde a voz chega no aberto e atrás de parede
+  op: { sdpTransform: s => s.replace(/(a=fmtp:111 [^\r\n]*)/, '$1;maxaveragebitrate=48000;maxplaybackrate=48000;stereo=0;sprop-stereo=0;usedtx=0') },
+  // caminho que vai para os amigos: começa mudo e o microfone entra nele depois
+  prepara() {
+    const c = Som.c; if (this.d || !c?.createMediaStreamDestination) return !!this.d; this.d = c.createMediaStreamDestination(); const f = this.ent = c.createBiquadFilter(), f2 = c.createBiquadFilter(), k = c.createDynamicsCompressor(), g = this.porta = c.createGain(), fi = this.fio = c.createGain(), a = this.an = c.createAnalyser();
+    f.type = 'highpass'; f.frequency.value = 95; f2.type = 'peaking'; f2.frequency.value = 2800; f2.Q.value = .8; f2.gain.value = 2.5; k.threshold.value = -28; k.ratio.value = 4; k.attack.value = .004; k.release.value = .2; g.gain.value = 0; a.fftSize = 512; this.am = new Float32Array(512); f.connect(a); f.connect(f2); f2.connect(k); k.connect(fi); fi.connect(g); g.connect(this.d); return true
+  },
+  larga() { this.fonte?.disconnect(); this.fonte = null; this.mic?.getTracks().forEach(t => t.stop()); this.mic = null },
+  // trocou de microfone nos Ajustes: abre o novo se o antigo estava em uso
+  async reabre() { if (!this.mic) return; this.larga(); if (this.sala || this.quer) await this.abre() },
+  async abre() {
+    if (this.mic?.active) return true; if (this.abrindo) return this.abrindo; return this.abrindo = (async () => { try { const o = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, pede = x => navigator.mediaDevices.getUserMedia({ audio: x, video: false }), s = await (this.micId ? pede({ ...o, deviceId: { exact: this.micId } }).catch(() => pede(o)) : pede(o)); this.mic = s; this.fonte?.disconnect(); this.fonte = Som.c.createMediaStreamSource(s); this.fonte.connect(this.ent); this.erro = ''; return true } catch (e) { this.erro = e?.name === 'NotFoundError' ? 'Não achei nenhum microfone neste aparelho.' : 'O microfone não foi liberado para o jogo.'; return false } finally { this.abrindo = null } })()
+  },
+  // abre e fecha a fala
+  async segura(v) {
+    if (v === this.quer) return true; this.quer = v; if (v) { if (!this.usa || !this.sala || !this.prepara()) { this.quer = false; return false } if (!await this.abre()) { this.quer = false; return false } } const ok = this.quer && !!this.mic; if (ok !== this.on) { this.on = ok; if (Som.c) this.porta?.gain.setTargetAtTime(ok ? 1 : 0, Som.c.currentTime, ok ? .012 : .05) } if (!ok) this.nivel = 0; return true
+  },
+  entra(s) { this.sai(); this.sala = s; s.p.on('call', c => { let n = 0; const v = () => { if (this.sala !== s) return c.close(); if (s.o.has(c.peer) && this.usa && this.prepara()) { this.cuida(c, c.peer); c.answer(this.d.stream, this.op) } else if (n++ < 16) setTimeout(v, 300); else c.close() }; v() }); this.tk = setInterval(() => this.confere(), 1500) },
+  // liga para quem ainda não está ligado; de cada par, só um chama
+  confere() {
+    const s = this.sala; if (!s || !this.usa || !this.prepara()) return; for (const id of s.o.keys()) { const q = this.L.get(id), n = Date.now(); if (q && (q.ok || n - q.t < 12000) || s.eu < id) continue; if (q) this.tira(id); const c = s.p.call(id, this.d.stream, this.op); if (c) this.cuida(c, id) } for (const id of [...this.L.keys()]) if (!s.o.has(id)) this.tira(id)
+  },
+  cuida(c, id) { const v = this.L.get(id); if (v) this.tira(id); const q = { c, t: Date.now(), ok: false, ga: 1 }; this.L.set(id, q); c.on('stream', s => this.chega(q, s)); const f = () => { if (this.L.get(id) === q) this.tira(id) }; c.on('close', f); c.on('error', f); c.on('iceStateChanged', x => { if (x === 'failed' || x === 'closed') f() }) },
+  // voz do outro: parede (filtro) -> distância (volume) -> de que lado vem (posição) ; e um tanto vai para o eco do lugar
+  chega(q, s) {
+    if (q.ok) return; q.ok = true; const c = Som.c, a = q.el = new Audio; a.srcObject = s; a.muted = true; a.play().catch(() => { }); const m = q.m = c.createMediaStreamSource(s), lp = q.lp = c.createBiquadFilter(), g = q.g = c.createGain(), p = q.p = c.createPanner(), e = q.e = c.createGain(), o = q.o = c.createGain(), n = q.n = c.createAnalyser(); n.fftSize = 256; q.am = new Float32Array(256);
+    lp.type = 'lowpass'; lp.frequency.value = 15000; lp.Q.value = .3; g.gain.value = this.jogo ? 0 : 1; p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; this.poe(p, 0, 0, -1, c.currentTime); e.gain.value = 0; o.gain.value = 1.5 * this.vol; m.connect(n); m.connect(lp); lp.connect(g); g.connect(p); p.connect(o); g.connect(e); o.connect(Som.out || c.destination); if (Som.rev) e.connect(Som.rev)
+  },
+  poe(p, x, y, z, t) { if (p.positionX) { p.positionX.setTargetAtTime(x, t, .05); p.positionY.setTargetAtTime(y, t, .05); p.positionZ.setTargetAtTime(z, t, .05) } else p.setPosition(x, y, z) },
+  // quanto se ouve: d em metros, parede entre os dois, outro andar
+  alcance(d, parede) { const R = parede ? this.PAREDE : this.LONGE, k = d < 1.6 ? 1 : Math.max(0, 1 - (d - 1.6) / (R - 1.6)); return k * k * (parede ? .62 : 1) },
+  // x: direita, y: em cima, z: atrás; eco de 0 a 1; mudo = não pode ouvir
+  lugar(id, { d = 0, x = 0, y = 0, z = -1, parede = 0, eco = 0, mudo = 0 }) {
+    const q = this.L.get(id); if (!q) return 0; const ga = q.ga = mudo ? 0 : this.alcance(d, parede); if (!q.ok) return ga; const t = Som.c.currentTime, l = Math.hypot(x, y, z) || 1; q.g.gain.setTargetAtTime(ga, t, .09); q.lp.frequency.setTargetAtTime(parede ? 850 : 15000 - 9500 * Math.min(1, d / this.LONGE), t, .1); q.e.gain.setTargetAtTime(eco * ga, t, .15); this.poe(q.p, x / l, y / l, z / l, t); q.o.gain.setTargetAtTime(1.5 * this.vol, t, .1); return ga
+  },
+  // na sala de espera todo mundo se ouve igual
+  todos() { for (const id of this.L.keys()) { this.monstro(id, false); this.radio(id, false); this.lugar(id, {}) } },
+  volta(id) { const q = this.L.get(id); if (!q?.ok) return 0; q.n.getFloatTimeDomainData(q.am); let s = 0; for (const v of q.am) s += v * v; return Math.sqrt(s / q.am.length) },
+  mede() {
+    if (!this.on || !this.an) return this.nivel = 0; this.an.getFloatTimeDomainData(this.am); let s = 0; for (const v of this.am) s += v * v; const n = Math.sqrt(s / this.am.length); this.nivel = Math.max(n, this.nivel * .86); const ab = this.nivel > .006; if (ab !== this.ab) { this.ab = ab; this.fio.gain.setTargetAtTime(ab ? 1 : .08, Som.c.currentTime, ab ? .008 : .18) } return this.nivel // chiado do quarto não passa
+  },
+  tira(id) { const q = this.L.get(id); if (!q) return; this.L.delete(id); try { q.c.close() } catch { } q.o?.disconnect(); q.e?.disconnect(); q.m?.disconnect(); q.mb?.para(); q.rg?.disconnect(); if (q.el) q.el.srcObject = null },
+  sai() { clearInterval(this.tk); for (const id of [...this.L.keys()]) this.tira(id); this.sala = null; this.quer = this.on = this.calado = false; this.porta?.gain.setTargetAtTime(0, Som.c.currentTime, .01); this.fonte?.disconnect(); this.fonte = null; this.mic?.getTracks().forEach(t => t.stop()); this.mic = null }
+};
