@@ -1,0 +1,120 @@
+// A Loira do Banheiro. Quem fica tempo demais na frente do espelho descobre quem está atrás.
+// E quem dá descarga três vezes chama ela: ela mostra com o braço onde está uma coisa que falta, e grita.
+const LOIRA = { cedo: 22, tempo: [9, 7.5, 6], perto: 1.9, lado: .62, vira: 3.7, dur: 1.6, volta: 85, apaga: 7, junto: 24, aponta: 4.8, grito: 26 };
+const temLoira = PECAS.includes('b_loira'); // enquanto o corpo dela não chega, ela fica de fora
+const RECADO_L = [['NÃO', 'VIRE'], ['ELA TÁ', 'ATRÁS'], ['MARINA']];
+// o espelho de banheiro que está bem na frente dos olhos, ou -1
+const noEspelho = (w, x, z, yaw, pit) => {
+  const L = w.espL; let me = -1, bd = LOIRA.lado; if (!L || w.cfg.map > 1 || Math.abs(pit || 0) > .6) return -1;
+  L.forEach((e, i) => { if (!e.r || e.r.type !== 'banheiro') return; const dx = x - e.x, dz = z - e.z, f = dx * e.nx + dz * e.nz, l = Math.abs(dx * e.nz - dz * e.nx); if (f > .35 && f < LOIRA.perto && l < bd && Math.abs(angDiff(yaw, yawTo(-e.nx, -e.nz))) < .75) { bd = l; me = i } }); return me
+};
+function alvosLoira(w, S, a, c) { if (temLoira) (w.vasos || []).forEach((v, i) => { if (Math.abs(v.x - a.x) < 2.2 && Math.abs(v.z - a.z) < 2.2) c('des' + i, 'Dar descarga', v.x, .78, v.z, 1.95, .25, -.1, [v.x + v.nx * .12, .70, v.z + v.nz * .12, .24, .28, .24], .26, 1.6) }) }
+// o corpo dela: parada, de cabeça baixa, com os braços caídos
+function loiraB() {
+  return empe(A3.g.b_loira ? 'b_loira' : 'b_noiva', { src: 'af', cl: { par: 'f_idle_neutral_01', and: 'f_walk_neutral', cor: 'f_run_neutral' }, lim: 2.75, esc: 1, h: 1.72, tronco: .02, tcorre: 0, luz0: .22, boca0: .05, boca: () => .05, queixo: () => { }, tiq: .18, berro: .10,
+    bracos: ({ R, g, t }, s, kb, u) => doisLados((q, sg) => { const k = 1 - u; if (k > .02) { mira(R[q + '_UpperArm'], R[q + '_Forearm'], g, sg * .10, -1, -.03 + Math.sin(t * .8 + sg) * .012, .9 * k); mira(R[q + '_Forearm'], R[q + '_Hand'], g, sg * .03, -1, -.10, .85 * k); mira(R[q + '_Hand'], R[q + '_Finger2'], g, sg * .02, -1, -.16, .7 * k) } if (u > .02) { mira(R[q + '_UpperArm'], R[q + '_Forearm'], g, sg * .42, .06, -1, u * .95); mira(R[q + '_Forearm'], R[q + '_Hand'], g, -sg * .18, .24, -1, u * .95); mira(R[q + '_Hand'], R[q + '_Finger2'], g, sg * .06, .30, -1, u * .8) } }) });
+}
+
+// ---------- a regra, no aparelho do anfitrião ----------
+Object.assign(Sim.prototype, {
+  loira(dt, up) {
+    const S = this.S, w = this.w; if (!temLoira || w.cfg.map > 1 || !w.espL?.length) return; const Q = this.lo || (this.lo = { c: LOIRA.cedo, on: null, f: [] }), o = Q.on;
+    if (o) {
+      const a = S.acts.find(a => a.id === o.id); o.t += dt;
+      if (o.k) { if (!o.v && o.t >= 0) { o.v = 1; this.ev('loirac', o.x, o.z, o.id, o.b) } if (o.t > LOIRA.aponta) this.loiraGrita(o, a); return }
+      if (!a || a.st || a.hd >= 0) { Q.on = null; Q.c = S.t + 30; return }
+      const e = w.espL[o.e], vi = Math.abs(angDiff(a.yaw, yawTo(-e.nx, -e.nz))), f = (a.x - e.x) * e.nx + (a.z - e.z) * e.nz; if (o.t > .5 && vi > 1.15 || o.t > LOIRA.vira || o.t > .9 && f > 2.6) this.loiraGrita(o, a); return
+    }
+    for (const a of up) {
+      if (S.t < Q.c || !a.hu || a.hd >= 0 || a.lg || a.T.inv || a.T.apag) { a.oe = 0; continue } const i = noEspelho(w, a.x, a.z, a.yaw, a.pit); a.oe = i >= 0 ? (a.oe || 0) + dt : Math.max(0, (a.oe || 0) - dt * 2);
+      if (i >= 0 && a.oe > LOIRA.tempo[this.cfg.dif]) { a.oe = 0; Q.on = { id: a.id, e: i, t: 0 }; this.ev('loira', a.x, a.z, a.id, i); return }
+    }
+  },
+  loiraGrita(o, a) {
+    const S = this.S, Q = this.lo; Q.on = null; Q.c = S.t + LOIRA.volta; const x = o.k ? o.x : a.x, z = o.k ? o.z : a.z; this.ev('loirav', x, z, o.id, o.k ? 1 : 0);
+    if (o.k) { this.noise.push([x, z, LOIRA.grito, 0]); this.alert(x, z); this.sopra(x, z, 2, 60); for (const b of S.acts) if (b.k === 's' && !b.st && hyp(b.x - x, b.z - z) < 7 && this.w.see(b.x, b.z, x, z)) b.T.apag = Math.max(b.T.apag || 0, 3.2); return }
+    this.barulho(a, LOIRA.grito); a.T.apag = Math.max(a.T.apag || 0, LOIRA.apaga); a.T.para = Math.max(a.T.para || 0, LOIRA.dur); a.T.inv = Math.max(a.T.inv || 0, LOIRA.dur + .5)
+  },
+  descarga(a, n) {
+    const S = this.S, w = this.w, v = w.vasos?.[n], Q = this.lo || (this.lo = { c: LOIRA.cedo, on: null, f: [] }); if (!v || S.t < (v.t || 0)) return; v.t = S.t + 2.2; Q.f = Q.f.filter(q => S.t - q[0] < LOIRA.junto && q[1] === v.r); Q.f.push([S.t, v.r]); const k = Math.min(3, Q.f.length); this.ev('descarga', v.x, v.z, a.id, k); this.barulho(a, 8);
+    if (k < 3 || Q.on || S.t < (Q.cd || 0)) return; Q.f = []; Q.cd = S.t + LOIRA.volta; let p = null; for (const [f, l] of [[2.5, 0], [2.5, .7], [2.5, -.7], [1.8, 0], [1.8, .9], [1.8, -.9], [1.2, .8], [1.2, -.8]]) { const x = a.x + v.nx * f + v.nz * l, z = a.z + v.nz * f - v.nx * l; if (!w.solid(x, z) && w.see(a.x, a.z, x, z)) { p = [x, z]; break } } if (!p) return;
+    // aponta para a ferramenta ou peça mais perto que ninguém pegou
+    let b = -1, bd = 1e9; S.items.forEach((it, i) => { if (it.s || it.lg || it.mv) return; const bom = it.k === 'peca' || it.k === 'chave' || it.k === 'ferrugem' || it.k === 'ferr' && it.v < 31; if (!bom) return; const d = hyp(it.x - p[0], it.z - p[1]); if (d > 2 && d < bd) { bd = d; b = i } }); Q.on = { k: 1, id: a.id, t: -1.5, x: p[0], z: p[1], b }
+  },
+});
+
+// ---------- no aparelho de cada um ----------
+const Loira = {
+  modelo(gfx) { let m = this.m; if (!m || this.g9 !== gfx) { m = this.m = makeMonster(5); this.g9 = gfx; m.g.traverse(o => { o.frustumCulled = false }); m.g.visible = false } if (m.g.parent !== gfx.scene) gfx.scene.add(m.g); return m },
+  aquece(gfx, w) { if (!temLoira || w.cfg.map > 1 || !w.espL?.some(e => e.r?.type === 'banheiro')) return; gfx.scare(5, 0).aquece(gfx); this.modelo(gfx) },
+  // onde ela aparece: atrás do ombro, do lado que tiver espaço
+  atras(w, e, x, z) { for (const [f, l] of [[.50, .30], [.50, -.30], [.75, .26], [.75, -.26], [.42, .38], [.42, -.38], [1.0, 0]]) { const X = x + e.nx * f + e.nz * l, Z = z + e.nz * f - e.nx * l; if (!w.solid(X, Z)) return [X, Z, l >= 0 ? 1 : -1] } return [x + e.nx * .4, z + e.nz * .4, 1] },
+  evento(P, gfx, ty, x, z, a, b, n) {
+    const w = P.w, S = P.S, v = P.vs.find(v => v.id === a && !v.mon), perto = d => P.vs.some(v => hyp(v.ctl.x - x, v.ctl.z - z) < d);
+    if (ty === 'descarga') { const q = Som.at(x, z, 20); Som.toca('descarga', q.g * .95, q.p, .96 + Math.random() * .06); if (v?.vm) v.vm.maos.gesto('miudo', 0); if (b === 2 && perto(9)) setTimeout(() => { gfx.blk = .5; const q = Som.at(x, z, 16); Som.toca('loira_canto', q.g * .5, q.p) }, 1500); return }
+    if (ty === 'loira') { const e = w.espL[b]; if (!e) return; const [X, Z, sg] = this.atras(w, e, x, z); w.lo = { f: 1, t: 0, id: a, e, x: X, z: Z, sg, ry: yawTo(-e.nx, -e.nz) }; gfx.blk = .3; if (v) { Som.toca('presenca', .9); Fala.toca('w5', null, { vol: 1.25, pan: sg * .55, quem: '', de: 0 }) } else if (perto(7)) Som.toca('presenca', .5); return }
+    if (ty === 'loirac') { const it = S.items[b], p = S.acts.find(q => q.id === a), ry = p ? yawTo(p.x - x, p.z - z) : 0; w.lo = { f: 3, t: 0, id: a, x, z, ry, al: it ? [it.x, it.y ?? 1, it.z] : null }; gfx.blk = .45; if (perto(12)) { Som.toca('presenca', 1); P.vs.forEach(v => { if (!v.mon && hyp(v.ctl.x - x, v.ctl.z - z) < 8) v.avisa('Ela veio', 'r', 'olho', it ? 'Olhe para onde o braço dela aponta.' : 'Não sobrou nada para ela mostrar.') }) } return }
+    if (ty === 'loirav') {
+      const L = w.lo; w.lo9c = S.t + LOIRA.volta; if (b) { const q = Som.at(x, z, 34); Som.toca('loira_berro', q.g * 1.2, q.p); if (L) { L.f = 2; L.t = 0 } if (perto(8)) P.vs.forEach(v => { v.sh = Math.max(v.sh || 0, .5) }); return }
+      const M = L ? { x: L.x, z: L.z } : null; if (v) {
+        v.scareS?.fim(); v.scareS = gfx.scare(5, 0); v.susD = v.scare = LOIRA.dur; v.scareS.quem = null; v.scareS.comeca(v, x, z, M, gfx); v.ctl.cam = -1; v.ctl.map = false; v.sh = .3; if (C9.calmo()) Som.tone(90, 40, .8, .5); else Som.toca('loira_berro', 1.35); w.lo = null; setTimeout(() => { if (window.__breu.G === P) v.avisa('A Loira do Banheiro', 'r', 'espelho', 'Ela apagou a sua lanterna e chamou o bicho. Saia daí!') }, LOIRA.dur * 1000 + 250)
+      } else { const q = Som.at(x, z, 34); Som.toca('loira_berro', q.g * 1.2, q.p); if (L) { L.f = 2; L.t = 0 } P.avisa(`${n(a)} ficou demais no espelho`, 'r', 'espelho', 'A Loira do Banheiro chamou o bicho para lá.') }
+    }
+  },
+  // vidro embaçado, com o recado escrito a dedo, letra por letra
+  vidro(w) {
+    if (w.loV) return w.loV; const W9 = 320, H9 = 405, c = document.createElement('canvas'); c.width = W9; c.height = H9; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: t, color: 0x7f8b90, transparent: true, opacity: 0, depthWrite: false, roughness: 1, emissive: 0x0b0f11 })); m.visible = false; m.renderOrder = 2; w.group.add(m); const V = w.loV = { m, g, t, L: [], n: 0, e: -1 };
+    V.limpa = (e, i) => {
+      const E = V.g; V.e = i; V.n = 0; V.L = []; E.globalCompositeOperation = 'source-over'; E.clearRect(0, 0, W9, H9); E.fillStyle = 'rgba(200,216,222,.60)'; E.fillRect(0, 0, W9, H9); for (let k = 0; k < 130; k++) { const x = Math.random() * W9, y = Math.random() * H9, r = 14 + Math.random() * 46, f = E.createRadialGradient(x, y, 0, x, y, r), q = Math.random() < .5; f.addColorStop(0, q ? 'rgba(222,234,238,.16)' : 'rgba(120,136,142,.13)'); f.addColorStop(1, 'rgba(160,176,182,0)'); E.fillStyle = f; E.fillRect(x - r, y - r, r * 2, r * 2) }
+      E.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 9; k++) { const x = 12 + Math.random() * (W9 - 24), y = Math.random() * H9 * .5, l = 40 + Math.random() * 190, f = E.createLinearGradient(0, y, 0, y + l); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,.55)'); E.fillStyle = f; E.fillRect(x, y, 1.6 + Math.random() * 1.6, l) }
+      const R = RECADO_L[(i + (w.cfg.seed | 0)) % RECADO_L.length], f9 = (s, px) => { E.font = `${px}px "Reenie Beanie",cursive`; return E.measureText(s).width }; let px = 190; while (px > 60 && Math.max(...R.map(s => f9(s, px))) > W9 * .86) px -= 6; R.forEach((s, j) => { let x = (W9 - f9(s, px)) / 2; const y = H9 * (R.length > 1 ? .44 + j * .30 : .56); for (const ch of s) { const l = f9(ch, px); if (ch !== ' ') V.L.push([ch, x, y + Math.random() * 8 - 4, px, Math.random() * .12 - .06]); x += l } }); t.needsUpdate = true;
+      m.position.set(e.x + e.nx * .0455, e.y, e.z + e.nz * .0455); m.rotation.y = Math.atan2(e.nx, e.nz); m.scale.set(e.w, e.h, 1)
+    };
+    V.escreve = () => { const q = V.L[V.n++]; if (!q) return false; const [ch, x, y, px, r] = q, E = V.g; E.globalCompositeOperation = 'destination-out'; E.save(); E.translate(x, y); E.rotate(r); E.font = `${px}px "Reenie Beanie",cursive`; E.textBaseline = 'alphabetic'; E.fillStyle = E.strokeStyle = '#000'; E.lineJoin = E.lineCap = 'round'; E.lineWidth = 5.5; E.strokeText(ch, 0, 0); E.fillText(ch, 0, 0); if (Math.random() < .55) { const l = 20 + Math.random() * 70, X = E.measureText(ch).width * (.25 + Math.random() * .4); E.lineWidth = 2.6; E.beginPath(); E.moveTo(X, -6); E.lineTo(X + 1, l); E.stroke() } E.restore(); t.needsUpdate = true; return true }; return V
+  },
+  // filete de água da torneira que abriu sozinha
+  agua(w) { if (w.loA) return w.loA; const g = new THREE.CylinderGeometry(.0052, .0038, 1, 7, 6, true); g.translate(0, -.5, 0); const m = w.loA = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xb4c6ca, roughness: .06, metalness: .1, transparent: true, opacity: .62 })); m.visible = false; w.group.add(m); m.y0 = g.attributes.position.array.slice(); return m },
+  // por quadro, na tela de quem joga aqui
+  passo(v, gfx, dt, S, w, a, c, viv) {
+    if (!temLoira || w.cfg.map > 1 || !w.espL?.length) return; const V9 = this.st || (this.st = {}); if (V9.w !== w) { V9.w = w; V9.p = 0; V9.i = -1; V9.ag = 0; V9.pi = 0 } const T = LOIRA.tempo[w.cfg.dif], livre = viv && !v.mon && a.hd < 0 && !a.lg && c.cam < 0 && !(v.scare > 0) && !(a.fx & (FX.inv | FX.apag)) && S.t > (w.lo9c ?? LOIRA.cedo) && !w.lo, i = livre ? noEspelho(w, c.x, c.z, c.yaw, c.pit) : -1;
+    V9.p = i >= 0 ? V9.p + dt : Math.max(0, V9.p - dt * (w.lo ? .25 : 2)); const k = clamp(V9.p / T, 0, 1), V = k > .02 || w.loV ? this.vidro(w) : null;
+    if (i >= 0 && V && V.e !== i && V9.p < T * .5) { if (V.e < 0 || V.m.material.opacity < .05) { V.limpa(w.espL[i], i); V9.i = i } }
+    if (V) { const lo1 = w.lo?.f === 1, al = lo1 ? .07 : suav(.30, .85, k) * .92, o = V.m.material; o.opacity += (al - o.opacity) * Math.min(1, dt * (lo1 ? 5 : al > o.opacity ? 1.6 : .7)); V.m.visible = o.opacity > .02; const q = k > .62 ? Math.ceil((k - .62) / .30 * V.L.length) : 0; if (i >= 0 && V.n < Math.min(q, V.L.length)) { V.escreve(); Som.toca('loira_vidro', .34, 0, .86 + Math.random() * .34) } if (o.opacity < .03 && V9.p <= 0) V.e = -1 }
+    // ela cantarola cada vez mais perto; um pouco antes, silêncio
+    const e = w.espL[V9.i]; if (e && k > .22 && k < .93) { const d = lerp(5.5, .9, k); Fala.laco('loira', 'loira_canto', c.x + e.nx * d, c.z + e.nz * d, lerp(.10, .62, k), 9) } if (i >= 0 && k > .42 && !V9.ag) { V9.ag = 9; const q = F9l(e); Som.toca('chave', .25); V9.ap = q } if (i >= 0 && k > .90 && !V9.pi) { V9.pi = 1; v.pisca = 1.2; gfx.blk = .6 } if (k < .3) V9.pi = 0;
+    const A = V9.ag > 0 ? this.agua(w) : w.loA; if (A) { V9.ag = Math.max(0, V9.ag - dt); A.visible = V9.ag > 0; if (A.visible) { const q = V9.ap; A.position.set(q[0], q[1], q[2]); A.scale.set(1, q[3] * Math.min(1, (9 - V9.ag) * 5), 1); const P9 = A.geometry.attributes.position, y0 = A.y0, t = performance.now() / 1000; for (let j = 0; j < P9.count; j++) { const y = y0[j * 3 + 1], s = 1 + .28 * Math.sin(y * 34 + t * 41) * (-y); P9.array[j * 3] = y0[j * 3] * s; P9.array[j * 3 + 2] = y0[j * 3 + 2] * s } P9.needsUpdate = true; Fala.laco('loiraA', 'loira_agua', q[0], q[2], .55 * Math.min(1, V9.ag), 9) } }
+    this.corpo(v, gfx, dt, S, w, c)
+  },
+  // o corpo dela: no reflexo, na hora do grito dos outros, e apontando
+  corpo(v, gfx, dt, S, w, c) {
+    const L = w.lo, E = w.esp; if (!L) { if (this.m) this.m.g.visible = false; if (E) E.lo = null; return } const m = this.modelo(gfx), R = m.M?.R, z9 = m.raiz, t = L.t += dt, S9 = (a, b, x) => suav(a, b, x); m.g.position.set(L.x, 0, L.z); m.g.rotation.y = L.ry;
+    if (L.f === 1) { // só no vidro: cabeça baixa, levanta, entorta, e a mão vem no ombro
+      if (t > LOIRA.vira + 1.5) { w.lo = null; return } const le = S9(.35, 1.5, t), en = S9(1.7, 1.95, t), mao = S9(2.1, 3.0, t); m.anim(dt, { sp: 0, ch: 0, susto: 0, boca: .03 + .10 * S9(2.6, 3.6, t), liso: 1 }); if (R) { gira(R.Neck, z9, 1, 0, 0, lerp(-.34, -.02, le)); gira(R.Head, z9, 1, 0, 0, lerp(-.50, -.04, le)); gira(R.Head, z9, 0, 0, 1, en * .52 * L.sg); gira(R.Head, z9, 0, 1, 0, -L.sg * .22 * le) }
+      const p = gfx.models.get(L.id); if (mao > .01 && p && m.bra) { m.g.updateMatrixWorld(true); const q = L.sg > 0 ? 1 : 0, [b, sg] = m.bra[q], cx = Math.cos(L.ry), sx = Math.sin(L.ry), o = this.v || (this.v = new THREE.Vector3); o.set(p.x + cx * .17 * (L.sg > 0 ? 1 : -1), 1.47, p.z - sx * .17 * (L.sg > 0 ? 1 : -1)); z9.worldToLocal(o); alcanca(b[0], b[1], b[2], z9, o.x, o.y, o.z, sg * .7, -.5, .3, mao); if (b[3]) mira(b[2], b[3], z9, -sg * .25, -.30, -.9, mao) }
+      m.g.visible = false; if (E) E.lo = { m, x: L.x, z: L.z, ry: L.ry }; const e = L.e; if (gfx.dyn) gfx.dyn.push({ x: e.x + e.nx * .22, y: 1.66, z: e.z + e.nz * .22, c: 0xd6e2e8, i: 1.5, d: 3.4, t: Math.max(dt, .001) * 1.4, life: Math.max(dt, .001) * 1.4 }); return
+    }
+    if (E) E.lo = null; m.g.visible = true;
+    if (L.f === 2) { const u = S9(0, .10, t); if (t > LOIRA.dur) { w.lo = null; m.g.visible = false; gfx.blk = .25; return } m.anim(dt, { sp: 0, ch: 1, susto: u, boca: .72 * u + Math.sin(t * 61) * .05, liso: 1 }); if (Math.sin(t * 71) > .72) m.g.visible = false; return }
+    // f 3: levanta o braço devagar na direção da coisa
+    const le = S9(.5, 1.6, t), ap = S9(1.3, 2.6, t); m.anim(dt, { sp: 0, ch: 0, susto: 0, boca: .04, liso: 1 }); if (L.al) { const dx = L.al[0] - L.x, dz = L.al[2] - L.z, yw = angDiff(yawTo(dx, dz), L.ry), vi = clamp(yw, -1.3, 1.3); L.gy = (L.gy || 0) + (angDiff(yawTo(dx, dz), L.ry) - vi - (L.gy || 0)) * Math.min(1, dt * 1.4) * (t > .9 ? 1 : 0); m.g.rotation.y = L.ry + L.gy; m.g.updateMatrixWorld(true); const q = angDiff(yawTo(dx, dz), m.g.rotation.y), dr = q > 0 ? 0 : 1, sg = dr ? 1 : -1, l = dr ? 'R' : 'L', fx = -Math.sin(q), fz = -Math.cos(q); if (R) { mira(R[l + '_UpperArm'], R[l + '_Forearm'], z9, fx + sg * .06, .02, fz, ap); mira(R[l + '_Forearm'], R[l + '_Hand'], z9, fx, .05, fz, ap); mira(R[l + '_Hand'], R[l + '_Finger2'], z9, fx, -.06, fz, ap) } }
+    if (R) { gira(R.Neck, z9, 1, 0, 0, lerp(-.34, 0, le)); gira(R.Head, z9, 1, 0, 0, lerp(-.50, -.02, le)); gira(R.Head, z9, 0, 0, 1, .32 * S9(1.9, 2.1, t)) } if (t < .5 && Math.sin(t * 53) > .2 || t > LOIRA.aponta - .4 && Math.sin(t * 67) > .4) m.g.visible = false
+  },
+};
+const C9 = { calmo: () => !!(window.__breu?.C?.calmo) }, F9l = e => [e.x + e.nx * .155, .965, e.z + e.nz * .155, .13];
+// aviso da direção colado entre os espelhos, com a letra de algum aluno por cima
+World.prototype.poeLoira = function () {
+  if (!temLoira) return; const L = (this.espL || []).filter(e => e.r?.type === 'banheiro'); if (this.cfg.map > 1 || !L.length) return; const fim = [], ja = new Set; for (const e of L) { if (ja.has(e.r)) continue; const p = L.find(q => q !== e && q.r === e.r && Math.abs(hyp(q.x - e.x, q.z - e.z) - 1) < .1); if (!p) continue; ja.add(e.r); fim.push([(e.x + p.x) / 2 + e.nx * .008, 1.60, (e.z + p.z) / 2 + e.nz * .008, Math.atan2(e.nx, e.nz)]) } if (!fim.length) return;
+  const hosp = this.cfg.map === 1, W9 = 424, H9 = 600, c = document.createElement('canvas'); c.width = W9; c.height = H9; const g = c.getContext('2d'); g.fillStyle = '#cfc6ae'; g.fillRect(0, 0, W9, H9); const R = rng(1987); for (let k = 0; k < 70; k++) { const x = R() * W9, y = R() * H9, r = 20 + R() * 90, f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(92,70,38,${.03 + R() * .07})`); f.addColorStop(1, 'rgba(92,70,38,0)'); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2) } g.fillStyle = 'rgba(200,190,150,.75)'; g.fillRect(W9 / 2 - 46, 0, 92, 26); g.fillRect(W9 / 2 - 40, H9 - 22, 80, 22);
+  g.fillStyle = '#211f1c'; g.textAlign = 'center'; g.font = '700 62px "Courier New",monospace'; g.fillText('AVISO', W9 / 2, 96); g.fillRect(70, 112, W9 - 140, 4); g.font = '700 29px "Courier New",monospace'; ['É proibido dar', 'descarga TRÊS vezes', 'seguidas neste', 'banheiro.', '', 'Não insista.'].forEach((s, i) => g.fillText(s, W9 / 2, 168 + i * 38)); g.font = '700 24px "Courier New",monospace'; g.fillText(hosp ? 'A Administração' : 'A Direção, 1987', W9 / 2, 408);
+  g.fillStyle = g.strokeStyle = '#8e1710'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = 2.6; g.save(); g.translate(W9 / 2, 486); g.rotate(-.06); g.font = '96px "Reenie Beanie",cursive'; g.strokeText('ela vem mesmo', 0, 0, W9 * .9); g.fillText('ela vem mesmo', 0, 0, W9 * .9); g.font = '66px "Reenie Beanie",cursive'; g.strokeText('e mostra as coisas', 6, 62, W9 * .84); g.fillText('e mostra as coisas', 6, 62, W9 * .84); g.restore(); g.beginPath(); g.ellipse(W9 / 2 + 62, 197, 62, 24, -.03, 0, 6.6); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; const M = new THREE.MeshStandardMaterial({ map: t, roughness: .9 }); for (const [x, y, z, r] of fim) { const m = new THREE.Mesh(new THREE.PlaneGeometry(.205, .290, 1, 3), M), P9 = m.geometry.attributes.position; for (let i = 0; i < P9.count; i++) { const v = P9.getY(i) / .145; P9.setZ(i, .002 + .007 * v * v * (v < 0 ? 1 : .35)) } m.geometry.computeVertexNormals(); m.position.set(x, y, z); m.rotation.set(0, r, 0); m.rotateZ(-.03); m.receiveShadow = true; this.group.add(m) }
+};
+// ---------- o susto dela: você vira e ela já está na sua cara ----------
+SUS[5] = { d: [.5, .4, .32], y: 0, ti: .06, ab: .78, mb: [.120, -.050, -.22], pe: [-.7, .2] };
+SUS_M[5] = [[.14, 'LR', 'defende', 1.1]];
+SUS_J[5] = function (e, dt, calmo, o, R, lux, mir) {
+  const { m, p, q, k } = this, { S, rd, exp, tr } = o, Rb = m.M?.R, G = m.g.rotation, vi = S(e / .20), gr = e > .13 ? 1 : 0, u = Math.max(0, e - .13), d = lerp(.62, .33, S((e - .08) / .16)) + lerp(0, -.05, S(u / 1.1)) + rd(71, 0) * .006 * tr, jt = (.004 + .013 * gr) * tr; m.anim(dt, { sp: 0, ch: 1, susto: Math.max(.3, gr), boca: k.ab * S(u / .09) + rd(61, 1) * .05 * tr, liso: 1 }); G.set(0, Math.PI + rd(47, 2) * .06 * tr, rd(53, 1) * .08 * tr); if (Rb) { gira(Rb.Head, m.raiz, 0, 0, 1, this.ld * (.30 + .22 * Math.sin(e * 5)) * gr); gira(Rb.Head, m.raiz, 1, 0, 0, .04) }
+  const H = this.altura(); this.hy = H; p.set(lerp(this.c0.x, 0, vi) + rd(71, 0) * jt, lerp(this.c0.y, clamp(H - .01, 1.1, 1.75), vi) + rd(83, 1.7) * jt, lerp(this.c0.z, .05 * S(u / .2), vi)); o.rx = lerp(this.r0[0], .02, vi) + rd(37, 2.2) * .03 * tr * gr; o.ry = lerp(this.r0[1], 0, vi) + rd(29, .9) * .04 * tr * gr; q.setFromEuler(this.e.set(o.rx, o.ry, lerp(this.r0[2], 0, vi) + rd(23, .4) * .05 * tr * gr)); this.cabeca(rd(71, 1) * jt * .4, p.y + .005, p.z - d); this.agarra(e, S((e - .22) / .26), o.asp, 0);
+  this.l.visible = false; lux.set(.15, -.20, .04).applyQuaternion(q).add(p); mir.set(0, .05, -1.2).applyQuaternion(q).add(p); const morre = S((e - .55) / .55); o.lz = calmo ? 1.1 : (1.5 - 1.1 * morre) * (Math.sin(e * 79) < -.3 + morre * .9 ? .12 : 1); o.fov = 70 - 9 * S(e / .2) + 14 * exp(.13, 9) + 6 * exp(.70, 11); R.fi = .30 * (1 - morre * .6); R.dan = .22 + .2 * gr; R.down = gr ? -.20 : 0; R.zb = calmo ? 0 : .22 * exp(.13, 9) + .12 * exp(.70, 11); R.pre = S((e - LOIRA.dur + .10) / .05)
+};
