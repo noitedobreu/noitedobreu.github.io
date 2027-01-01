@@ -1,0 +1,46 @@
+// O que dá para ler no jogo: papéis, computadores e a história de cada lugar.
+// tipo: 'mao' bilhete de caneta, 'caderno' letra cursiva, 'maq' máquina de escrever, 'jornal' recorte, 'circo' ingresso. {n} vira o número do cofre
+const PAPEIS = [
+  [
+    { k: 'mao', t: 'Bilhete do zelador', n: 0, x: 'Irmã Celeste,\n\ntroquei a senha do cofre e separei os números, do jeito que a senhora mandou.\n\nO primeiro é {n}.\n\nO segundo eu só falo por telefone. O terceiro ficou no computador. O último está no espelho.', a: 'Antenor' },
+    { k: 'caderno', t: 'Caderno da Marina', x: '13/11/87\n\nSe alguém achar este caderno, não atenda o telefone.\n\nA voz é igual à minha.\nMas não sou eu.' },
+    { k: 'maq', t: 'Regras do corredor', x: 'REGRAS DO CORREDOR\n\n1. Se vir a noiva, não pisque.\n2. Não vire as costas para ela.\n3. Ela só anda quando ninguém olha.\n4. Se ela perguntar do Augusto, diga que ele está chegando.', a: 'A Diretoria' },
+    { k: 'maq', t: 'Ata da diretoria', x: 'ATA, 14 de novembro de 1987\n\nA aluna Marina Duarte, 16 anos, pediu para ir ao banheiro do fim do corredor e não voltou.\n\nFicou decidido avisar a família só na segunda-feira.\n\nO colégio não abre mais.', a: 'Irmã Celeste' },
+    { k: 'jornal', t: 'Recorte de jornal', h: 'NOIVA MORRE NO ALTAR', x: 'Helena esperou o noivo por três dias na capela do colégio. Augusto nunca chegou.\n\nAs freiras contam que ela morreu de pé, e que de noite ainda se escuta o vestido arrastando no chão.', a: 'Jornal de Santa Zilda, 1961' },
+    { k: 'mao', t: 'Bilhete de aluna', x: 'tem alguma coisa no forro.\n\nde noite ela anda em cima da gente, de quatro.\n\nfecha a porta e não olha pra cima!!', a: 'Bia, 2º B' },
+  ],
+  [
+    { k: 'mao', t: 'Bilhete da enfermeira', n: 0, x: 'Doutor,\n\ntroquei a senha do cofre depois que sumiu o bisturi.\n\nO primeiro número é {n}.\n\nO segundo eu passo por telefone. O terceiro está no computador. O último, no espelho.', a: 'Enf. Rosa' },
+    { k: 'maq', t: 'Prontuário do leito 9', x: 'PACIENTE 9\n\nQueixa: não para de olhar.\nConduta: sutura das pálpebras.\n\nEvolução: não enxerga mais. Ouve um lençol cair a dois andares de distância.\n\nFALAR BAIXO PERTO DELE.', a: 'Dr. Otávio Lemos' },
+    { k: 'maq', t: 'Prontuário da Marina', x: 'MARINA DUARTE, 16 anos\n\nEntrada: 13/11/1987, 23h00\nTrazida por: não informado\nAlta: ____________\n\nObs.: a paciente pergunta as horas o tempo todo. A resposta é sempre a mesma.' },
+    { k: 'maq', t: 'Ordem de cirurgia', x: 'CIRURGIA Nº 31\n\nTronco: leito 4\nBraços: leito 12\nPernas: ver com o necrotério\n\nResultado: o paciente não aceita ficar deitado.\n\nFECHAR OS VÃOS DO FORRO.', a: 'Dr. Otávio Lemos' },
+    { k: 'caderno', t: 'Carta que não foi', x: 'Mãe,\n\naqui de noite alguém passa a mão na parede do corredor, bem devagar, procurando a porta.\n\nSe a gente prende a respiração, ele vai embora.\n\nVem me buscar.', a: 'Lucas' },
+    { k: 'jornal', t: 'Recorte de jornal', h: 'HOSPITAL FECHA AS PORTAS', x: 'O cirurgião Otávio Lemos não foi encontrado.\n\nNo centro cirúrgico, a polícia achou linha, agulha e trinta e um nomes escritos na parede. O último era o dele.', a: 'Jornal de Santa Zilda, 1988' },
+  ],
+  [
+    { k: 'mao', t: 'Bilhete do caçador', n: 0, x: 'Seu Nonô,\n\nguardei a chave do alçapão no cofre da cabana.\n\nO primeiro número é {n}.\n\nO segundo eu digo pelo telefone, nem que o fio esteja cortado. O resto está no notebook e no espelho.', a: 'Tião' },
+    { k: 'circo', t: 'Ingresso do circo', h: 'CIRCO ALEGRIA', x: 'HOJE, ÚLTIMA NOITE!\n\nCom o palhaço GUIZO\ne suas caixinhas de música\n\nCriança não paga.\nCriança não sai.' },
+    { k: 'caderno', t: 'Diário do acampamento', x: '3ª noite\n\nA música toca cada vez mais perto.\n\nO Beto foi olhar e voltou rindo.\n\nSó que o Beto não ri daquele jeito.' },
+    { k: 'mao', t: 'Aviso pregado', x: 'se pisar perto da caixinha, ela toca.\n\nse ela tocar, ele vem.\n\nfeche a tampa ANTES de a música acabar.' },
+    { k: 'jornal', t: 'Recorte de jornal', h: 'FOGO EM CIRCO MATA DOZE', x: 'O incêndio começou no meio do número do palhaço.\n\nQuem escapou conta que ele viu o fogo, viu as crianças, e não parou de sorrir.', a: 'Jornal de Santa Zilda, 1986' },
+    { k: 'caderno', t: 'Folha da Marina', x: 'eu não tô perdida.\n\neu moro aqui agora.\n\nquando vocês chegarem, a gente apaga a fogueira e brinca de ficar quieto.', a: 'Marina' },
+  ],
+  [
+    { k: 'mao', t: 'Bilhete da bilheteira', n: 0, x: 'Seu Aurélio,\n\ntroquei a senha do cofre, do jeito que o senhor mandou.\n\nO primeiro número é {n}.\n\nO segundo eu falo por telefone. O terceiro está no computador. O último, no espelho.', a: 'Marina' },
+    { k: 'circo', t: 'Ingresso do parque', h: 'PARQUE ALEGRIA', x: 'VALE UMA VOLTA\n\nGuarde este bilhete.\nEle não perde a validade.\n\nCriança só desce\nquando a música parar.' },
+    { k: 'maq', t: 'Ficha de funcionária', x: 'MARINA DUARTE, 15 anos\n\nFunção: bilheteira\nEntrada: 02/11/1986\n\nObs.: na noite do dia 13, foi ela quem fechou a porta da lona, porque o palhaço pediu.\n\nEla não sabia do fogo.', a: 'Aurélio Prado, administração' },
+    { k: 'jornal', t: 'Recorte de jornal', h: 'DEPOIS DO CIRCO, O PARQUE', x: 'O dono era o mesmo. Cada uma das doze crianças tinha ganhado um cavalo do carrossel com o nome pintado na sela.\n\nOs vizinhos reclamam da música. O parque está sem luz desde novembro.', a: 'Jornal de Santa Zilda, 1986' },
+    { k: 'maq', t: 'Aviso da manutenção', x: 'AVISO\n\n1. O carrossel não liga sozinho. Se ligar, não suba.\n2. Conte os cavalos. São doze.\n3. Se tiver alguém sentado, não chame pelo nome.\n4. Nos espelhos, siga o SEU reflexo. Só o seu.', a: 'Manutenção' },
+    { k: 'caderno', t: 'Página da Marina', x: '13/11/87\n\nhoje faz um ano.\n\neu fechei a porta. eles bateram até parar de bater.\n\nagora os doze vieram me buscar.\n\ndisseram que ainda falta uma volta.' },
+  ],
+];
+// computadores: mensagens [de, assunto, texto] e arquivos [nome, texto]
+const MAQUINAS = [
+  { u: 'SECRETARIA', s: 'COLÉGIO SANTA ZILDA', m: [['Antenor (zelador)', 'Cofre', 'O terceiro número é {n}.\n\nApague esta mensagem depois de ler.', 2], ['Irmã Celeste', 'Barulho no forro', 'Já é a terceira noite.\n\nO zelador subiu com a escada e não desceu.\n\nNão quero que as alunas saibam.'], ['marina.duarte', 'oi', 'vcs vieram mesmo\n\neu sabia\n\nagora fica todo mundo\n\n(enviada hoje, 22:58)']], a: [['CHAMADA.TXT', '2º B, 13/11/1987\n\nBia ............ transferida\nCaio ........... transferido\nHelena ......... FALECIDA\nLúcia .......... transferida\nMarina ......... PRESENTE'], ['LEIA.TXT', 'correr faz barulho\nagachar quase nao faz\nluz acesa ele ve de longe\n\nboa sorte']] },
+  { u: 'PLANTAO', s: 'HOSPITAL SÃO BREU', m: [['Enf. Rosa', 'Cofre', 'O terceiro número é {n}.\n\nNão anote no quadro. Ele não vê, mas alguém lê para ele.', 2], ['Dr. Otávio', 'Paciente 9', 'Não precisam acender a luz do corredor.\n\nEle não usa os olhos.\n\nFalem baixo e andem agachados.'], ['Necrotério', 'Contagem', 'Doutor,\n\ntemos 14 gavetas e 14 corpos.\n\nOntem eram 13.\n\nNinguém trouxe ninguém.'], ['marina.duarte', 'frio', 'tá frio aqui embaixo\n\ntraz um cobertor\n\n(enviada hoje, 22:58)']], a: [['LEITO_31.TXT', 'tronco ......... leito 4\nbraços ......... leito 12\npernas ......... necroterio\ncabeca ......... (em falta)'], ['LEIA.TXT', 'dentro do armario\nprenda a respiracao\n\nele encosta o ouvido na porta']] },
+  { u: 'BETO', s: 'BATERIA: 3%', m: [['Rascunho', 'pra quem achar', 'se eu não voltar até amanhã, a senha do cofre é a de sempre.\n\no terceiro número é {n}.', 2], ['Tião', 'caixinhas', 'Beto,\n\nnão leva nenhuma pra barraca.\n\nEu sei que é bonitinha.'], ['marina.duarte', 'fogueira', 'apaga a fogueira\n\nele gosta de fogo\n\n(enviada hoje, 22:58)']], a: [['TRILHA.TXT', 'cabana 1 ....... ok\ncabana 2 ....... ok\nlona ........... NAO ENTRAR\npoço ........... tem coisa na agua'], ['LEIA.TXT', 'a música vem de um lado\nele vem do outro']] },
+  { u: 'BILHETERIA', s: 'PARQUE ALEGRIA', m: [['Manutenção', 'Cofre', 'O terceiro número é {n}.\n\nO palhaço vive perguntando. Não conte.', 2], ['Aurélio Prado', 'Roda-gigante', 'Deixe a roda girando, mesmo vazia.\n\nParada, ela balança.\n\nE não é o vento.'], ['marina.duarte', 'última volta', 'guardei um lugar pra vocês\n\nnão precisa de bilhete\n\n(enviada hoje, 22:58)']], a: [['CAVALOS.TXT', ' 1 Ana\n 2 Tiago\n 3 Rosa\n 4 Davi\n 5 Lia\n 6 Nino\n 7 Cida\n 8 Zeca\n 9 Vera\n10 Joao\n11 Celia\n12 Pedrinho\n\n13 (reservado)'], ['LEIA.TXT', 'o espelho nao mostra\nquem esta na frente\n\nmostra quem esta atras']] },
+];
+// programação do rádio e da TV, e o que cada fita guarda
+const RADIO = [['r1', 'r2', 'musica', 'r5', 'r3', 'musica', 'r6', 'r7', 'musica'], ['r4', 'musica', 'r2', 'r6', 'musica', 'r5', 'r1', 'musica', 'r7'], ['r3', 'r7', 'musica', 'r2', 'r5', 'musica', 'r1', 'r6', 'musica'], ['musica', 'r6', 'r3', 'musica', 'r1', 'r5', 'musica', 'r2', 'r7']], TELEJ = ['t1', 't2', 't3', 't4'], FITAS = [['m0a', 'm0b'], ['m1a', 'm1b'], ['m2a', 'm2b'], ['m3a', 'm3b']], FITA_N = [['Fita da Irmã Celeste', 'Fita do zelador'], ['Fita do Dr. Otávio, nº 9', 'Fita do Dr. Otávio, nº 31'], ['Fita do acampamento', 'Fita do circo'], ['Fita da bilheteria', 'Fita do palhaço']];
+const LIGA = ['f1', 'f2', 'f4', 'f3', 'f5'], RSLOT = 13;

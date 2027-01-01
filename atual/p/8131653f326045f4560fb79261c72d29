@@ -1,0 +1,53 @@
+// Achar as coisas: brilho nos itens, cartela de pilhas, o mapa que lembra o que você viu e a dica de onde procurar.
+const ACHA = {};
+{
+const P = World.prototype, FORTE = { mun: 1, pilha: 1, peca: 1, ferr: .95, chave: 1, ferrugem: .9, comida: .42, grana: .42 }, ALTO = { mun: .06, pilha: .05, peca: .16, ferr: .06, chave: .04, ferrugem: .04, comida: .07, grana: .03 }, NB = 22, h01 = v => { const s = Math.sin(v * 12.9898 + 4.1) * 43758.5453; return s - Math.floor(s) };
+// cintilação: uma estrelinha que pisca de tempo em tempo, mais forte quando a lanterna bate
+P.brilhaItens = function (S, t, cam, luz) {
+  let B = this.bri; if (!B) {
+    const g = new THREE.InstancedBufferGeometry; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const a = new THREE.InstancedBufferAttribute(new Float32Array(NB * 4), 4), c = new THREE.InstancedBufferAttribute(new Float32Array(NB * 3), 3); a.setUsage(THREE.DynamicDrawUsage); c.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', a); g.setAttribute('ic', c);
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 ip;attribute vec3 ic;varying vec2 u;varying vec4 c;void main(){u=position.xy;c=vec4(ic,ip.w);vec4 m=viewMatrix*vec4(ip.xyz,1.);float d=max(.2,-m.z);m.xyz*=max(.5,(d-.16)/d);m.xy+=position.xy*(.085+.038*d)*(.55+.45*min(1.,ip.w));gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec2 u;varying vec4 c;void main(){float r=length(u),a=abs(u.x),b=abs(u.y),k=max(0.,1.-r);float g=exp(-r*r*70.)*1.5+exp(-r*r*9.)*.13*k;g+=k*k*(exp(-a*46.)+exp(-b*46.))*.95;gl_FragColor=vec4(mix(c.rgb,vec3(1.),min(.75,g*.55))*g*c.a*k,1.);}' });
+    const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 5; this.group.add(q); B = this.bri = { q, a, c, f: new THREE.Vector3 }
+  }
+  const { a, c, f } = B, C = cam.position; cam.getWorldDirection(f); let n = 0; S.items.forEach((it, i) => {
+    const m = this.itM?.[i]; if (n >= NB || !m || !m.visible || it.s || m._q) return; const x = m.position.x, y = m.position.y + (ALTO[it.k] || .06), z = m.position.z, dx = x - C.x, dy = y - C.y, dz = z - C.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d > 11 || d < .5) return;
+    const fr = (dx * f.x + dy * f.y + dz * f.z) / d; if (fr < .2) return; const h = h01(i * 3.7 + 1), per = 2.5 + h * 1.5, s = Math.pow(Math.max(0, Math.sin((t / per + h) * 6.2832)), 9), bate = luz ? clamp((fr - .90) / .07, 0, 1) * clamp((9 - d) / 4, 0, 1) : 0, v = (FORTE[it.k] || .5) * (s * (.85 + .75 * bate) + bate * (.20 + .07 * Math.sin(t * 5 + i))) * clamp((11 - d) / 3, 0, 1) * clamp((d - .5) / .6, 0, 1); if (v < .015) return;
+    a.setXYZW(n, x, y, z, v); const k = it.k === 'chave' ? CORCH[it.l] : it.k === 'ferrugem' ? 0xffa060 : 0xffe2a0; c.setXYZ(n, (k >> 16 & 255) / 255, (k >> 8 & 255) / 255, (k & 255) / 255); n++
+  });
+  B.q.geometry.instanceCount = n; B.q.visible = n > 0; if (n) a.needsUpdate = c.needsUpdate = true
+};
+// cartela com quatro pilhas: dá para ver de longe
+let papel; P.cartela = function () {
+  const g = new THREE.Group; if (!papel) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 288; const q = c.getContext('2d'), r = rng(12); q.fillStyle = '#e9bd2a'; q.fillRect(0, 0, 384, 288); q.fillStyle = '#b3231b'; q.fillRect(0, 0, 384, 78); q.fillStyle = '#7d1712'; q.fillRect(0, 78, 384, 7); q.font = '900 62px "Barlow Condensed",Impact,sans-serif'; q.textBaseline = 'middle'; q.fillStyle = '#fff6da'; q.fillText('PILHAS', 22, 43); q.beginPath(); for (const [x, y] of [[326, 8], [296, 46], [318, 46], [304, 74], [346, 34], [322, 34], [340, 8]]) q.lineTo(x, y); q.fillStyle = '#ffd84a'; q.fill(); q.fillStyle = '#2b1c08'; q.font = '800 25px "Barlow Condensed",Impact,sans-serif'; q.fillText('4 GRANDES  ·  LANTERNA', 22, 266); q.fillStyle = 'rgba(60,30,8,.16)'; q.fillRect(14, 98, 356, 150);
+    for (let i = 0; i < 260; i++) { q.fillStyle = `rgba(${r() < .5 ? '70,44,16' : '255,240,200'},${.04 + r() * .12})`; q.beginPath(); q.ellipse(r() * 384, r() * 288, 1 + r() * 9, .6 + r() * 3, r() * 3, 0, 7); q.fill() } q.strokeStyle = 'rgba(255,244,210,.55)'; q.lineWidth = 2; for (let i = 0; i < 5; i++) { q.beginPath(); q.moveTo(r() * 384, r() * 288); q.lineTo(r() * 384, r() * 288); q.stroke() }
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; const fr = new THREE.MeshStandardMaterial({ map: t, roughness: .62 }), bd = new THREE.MeshStandardMaterial({ color: 0xb89a5a, roughness: .95 }); papel = { g: new THREE.BoxGeometry(.205, .004, .154), m: [bd, bd, fr, bd, bd, bd] }
+  }
+  const k = new THREE.Mesh(papel.g, papel.m); k.position.y = .003; k.receiveShadow = true; g.add(k); const p = CARRO.it?.pilha; if (p) { p.geometry.computeBoundingBox(); const b = p.geometry.boundingBox, e = 1.34, h = (b.max.y + b.min.y) / 2, r = (b.max.x - b.min.x) / 2 * e; for (let i = 0; i < 4; i++) { const o = p.clone(); o.scale.setScalar(e); o.rotation.set(Math.PI / 2, i * 1.7, 0, 'XYZ'); o.position.set(-.072 + i * .048, .005 + r, .012 - h * e); o.castShadow = true; g.add(o) } } return g
+};
+// nome curto de um item, para o mapa e para as dicas
+const semArt = s => { const n = s.replace(/^(a|o|as|os) /, ''); return n[0].toUpperCase() + n.slice(1) };
+const nomeItem = (w, it) => it.k === 'pilha' ? 'Pilhas' : it.k === 'peca' ? it.v === 0 ? 'Bateria do carro' : semArt(LEVA[it.v].n) : it.k === 'ferr' ? semArt(FERR[it.v].n) : it.k === 'chave' ? `${w.cfg.map === 1 ? 'Cartão' : 'Chave'}: ${it.nome}` : it.k === 'ferrugem' ? 'Chave enferrujada' : it.k === 'mun' ? 'Chumbinho' : '';
+window.nomeItem = nomeItem;
+// dá para chegar nele agora? Fora de quarto trancado, de gaveta emperrada e do que precisa de ferramenta
+const livreItem = (w, S, it) => { if (it.s || it.lg || it.cf && !S.cf) return false; if (it.c !== undefined && !(S.tra >> it.c & 1)) return false; const r = w.roomAt(it.x, it.z); return !(r && (r.sec && !w.doors.some((d, i) => d.sec && S.doors[i] === 1) || r.lock !== undefined && w.doors.some((d, i) => d.lock === r.lock && S.doors[i] === 2))) };
+P.ondeTem = function (S, x, z, f) { let m = null, md = 1e9; S.items.forEach((it, i) => { if (!f(it) || !livreItem(this, S, it)) return; const d = hyp(it.x - x, it.z - z) + (it.g !== undefined && !it.mv ? 6 : 0); if (d < md) { md = d; m = i } }); if (m === null) return null; const it = S.items[m], r = this.roomAt(it.x, it.z), gav = it.g !== undefined && !it.mv; return { i: m, it, lugar: r ? r.nome : this.outdoor ? 'Mata, do lado de fora' : 'Pátio, do lado de fora', gav } };
+
+const V = ACHA; // entra na visão do jogador, em main.js
+// o que você viu e deixou para trás fica anotado no mapa
+V.achados = function (dt, S, w, a, c) {
+  const vi = this.vist || (this.vist = new Set), nm = this.nm || (this.nm = { t: 0, k: '', dk: 0, i: -1 }); if ((this.vt = (this.vt || 0) - dt) <= 0) {
+    this.vt = .3; const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw); S.items.forEach((it, i) => { if (it.s || vi.has(i) || !FORTE[it.k] || !w.itM?.[i]?.visible) return; const dx = it.x - c.x, dz = it.z - c.z, d = hyp(dx, dz); if (d > 6.5 || d > .8 && (dx * fx + dz * fz) / d < .74 || !(c.bits & 4) && d > 2.5 || !w.see(c.x, c.z, it.x, it.z)) return; vi.add(i) })
+  }
+  if (w.cfg.dif > 1 || S.ph || !(S.t > 20)) return; // no Difícil ninguém ajuda
+  const k = S.pow + '|' + S.car + '|' + S.keys + '|' + S.tra + '|' + S.items.reduce((n, i) => n + (i.s ? 1 : 0), 0); if (nm.k !== k) { nm.k = k; nm.t = 0; if (nm.i >= 0 && S.items[nm.i].s) nm.i = -1 } nm.t += dt;
+  if (nm.t > 105 && this.dan < .2 && !this.caca) { nm.t = 0; this.dica(S, w, a, c, a.bat < 45 ? 'pilha' : '') }
+};
+// mostra onde procurar: pilha quando a lanterna está fraca; senão, a peça que falta mais perto
+V.dica = function (S, w, a, c, q) {
+  const usa = it => q === 'pilha' ? it.k === 'pilha' : q === 'carro' ? it.k === 'peca' && it.v < 5 : it.k === 'peca' || it.k === 'chave' || it.k === 'ferr' && it.v !== 28 && it.v !== 29, o = w.ondeTem(S, c.x, c.z, usa); if (!o) return false; (this.nm || (this.nm = { t: 0, k: '', i: -1 })).i = o.i; (this.vist || (this.vist = new Set)).add(o.i); this.avisa(`${nomeItem(w, o.it)}: ${o.lugar}`, 'g', o.it.k === 'pilha' ? 'bateria' : 'olho', `${o.gav ? 'Está numa gaveta. ' : ''}Marquei no mapa.`); return true
+};
+V.mapaAchados = function (S, w, g, k) {
+  if (this.mon) return; for (const i of this.vist || []) { const it = S.items[i]; if (it.s || it.lg) continue; const n = nomeItem(w, it), al = this.nm?.i === i, x = it.x * k, z = it.z * k; g.fillStyle = it.k === 'pilha' ? '#ffe071' : it.k === 'peca' ? '#ffb46a' : it.k === 'comida' ? '#a6cf7e' : it.k === 'grana' ? '#8fd0a0' : '#8fd0ff'; if (al) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, z, k * 1.05, 0, 7); g.stroke() } g.beginPath(); g.moveTo(x, z - k * .62); g.lineTo(x + k * .62, z); g.lineTo(x, z + k * .62); g.lineTo(x - k * .62, z); g.fill(); if (n) { const f = g.font; g.font = `600 ${k * 1.25}px "Barlow Condensed",sans-serif`; g.fillText(n, x, z - k * .9); g.font = f } }
+};
+}

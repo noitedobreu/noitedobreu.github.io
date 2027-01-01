@@ -1,0 +1,68 @@
+// Câmeras de segurança: dentro ficam parafusadas na parede; fora, no poste, no pilar do telheiro ou na fachada. A base fica parada e só a cabeça gira.
+{
+const P = World.prototype, VZ = [[1, 0], [-1, 0], [0, 1], [0, -1]], PV = new THREE.Vector3(0, .104, -.010), RAB = .277, OLHO = new THREE.Vector3(0, .200, .290), LED = new THREE.Vector3(.055, .262, .243); // PV: eixo da cabeça; RAB: da chapa até o eixo
+const _m = new THREE.Matrix4, _v = new THREE.Vector3, _q = new THREE.Quaternion, _e = new THREE.Euler, U1 = new THREE.Vector3(1, 1, 1);
+P.poeCams = function () {
+  const g = this.g, L = this.cams = [], livre = (x, y) => x > 1 && y > 1 && x < W - 2 && y < H - 2 && !g[idx(x, y)] && !(this.dc?.[idx(x, y)] >= 0), par = (x, y) => this.at(x, y) === 1 && !(this.dc?.[idx(x, y)] >= 0);
+  // X, Z: onde a chapa encosta; nx, nz: para onde a chapa olha; al: o ponto que ela vigia; v: quanto a cabeça varre para cada lado
+  const poe = (nome, X, Z, y, nx, nz, al, v, ex) => { const x = X + nx * (RAB + PV.z), z = Z + nz * (RAB + PV.z), Y = y + PV.y, dx = al[0] - x, dz = al[2] - z; L.push({ x, y: Y, z, X, Z, by: y, nx, nz, ry: Math.atan2(nx, nz), yaw: yawTo(dx, dz), pit: Math.atan2(al[1] - Y, hyp(dx, dz)), v, nome, ...ex }) };
+  // corredor: num pedaço liso de parede, olhando para o cruzamento e para o corredor que continua depois dele
+  const usadas = [], corredor = ([cx, cy], nome) => {
+    let m = null, mp = -1e9; for (const [ax, az] of VZ) for (const s of [-1, 1]) for (let k = 3; k <= 7; k++) {
+      const x = cx + ax * k + az * s, y = cy + az * k + ax * s, nx = -az * s, nz = -ax * s; if (!livre(x, y) || !livre(cx + ax * k, cy + az * k) || this.rm[idx(x, y)] >= 0 || this.ocup.has(idx(x, y)) || ![-1, 0, 1].every(q => par(x - nx + ax * q, y - nz + az * q))) continue;
+      let f = 0; while (f < 24 && this.at(cx - ax * f, cy - az * f) === 0) f++; const p = Math.min(f, 20) * .3 - Math.abs(k - 4) * .7 - (usadas.includes(ax + ',' + az) ? 3 : 0) + (f < 4 ? -9 : 0); if (p > mp) { mp = p; m = [x, y, nx, nz, ax, az] }
+    }
+    if (!m) return false; const [x, y, nx, nz, ax, az] = m; usadas.push(ax + ',' + az); this.ocup.add(idx(x, y)); poe(nome, x + .5 - nx * .5, y + .5 - nz * .5, 2.34, nx, nz, [cx + .5 - ax * 3.5 + nx * 1.5, .9, cy + .5 - az * 3.5 + nz * 1.5], .30, { t: 'parede', topo: HT }); return true
+  };
+  // poste: fora do caminho, com a vista livre até o que ela vigia. Em volta fica tudo aberto, para nunca fechar passagem
+  const poste = (nome, al, lon, v = .34) => {
+    const mata = this.outdoor; let m = null, mp = -1e9; for (const folga of [8, 6]) { for (let y = Math.floor(al[2] - 9); y <= al[2] + 9; y++) for (let x = Math.floor(al[0] - 9); x <= al[0] + 9; x++) {
+      if (!livre(x, y) || this.rm[idx(x, y)] >= 0 || !this.fora(x + .5, y + .5)) continue; const d = hyp(x + .5 - al[0], y + .5 - al[2]); if (d < 3 || d > 9 || this.postes.some(q => hyp(q.x - x, q.z - y) < 2)) continue; let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && livre(x + a, y + b)) n++; if (n < folga || !VZ.every(([a, b]) => livre(x + a, y + b)) || !this.see(x + .5, y + .5, al[0], al[2])) continue;
+      let gal = 0; if (mata) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const X = x + a, Y = y + b; if (X < 1 || Y < 1 || X >= W - 1 || Y >= H - 1 || g[idx(X, Y)] !== 4) continue; const q = hyp(a, b), ux = (al[0] - x - .5) / d, uz = (al[2] - y - .5) / d, f = a * ux + b * uz; gal += (q < 3 ? .5 : .15) + (f > 0 && Math.abs(a * uz - b * ux) < 1.8 ? .7 : 0) } // copa de árvore tapa a lente
+      const p = -Math.abs(d - lon) - gal - (this.tc[idx(x, y)] >= 2 ? 4 : 0) - (this.keep[idx(x, y)] ? .7 : 0) - (this.pertoPortao(x + .5, y + .5) && hyp(x - this.gate[0], y - this.gate[1]) < 9 && Math.min(Math.abs(x - this.gate[0]), Math.abs(y - this.gate[1])) < 2 ? 6 : 0); if (p > mp) { mp = p; m = [x, y] }
+    } if (m) break }
+    if (!m) return false; const [x, y] = m, i = idx(x, y), r = mata ? .085 : .048, dx = al[0] - x - .5, dz = al[2] - y - .5, d = hyp(dx, dz), nx = dx / d, nz = dz / d; g[i] = 4; (this.tro || (this.tro = {}))[i] = [x + .5, y + .5, r + .03]; this.keep[i] = 1; for (const [a, b] of VZ) this.keep[idx(x + a, y + b)] = 1; if (this.trees) this.trees = this.trees.filter(t => t[0] !== x || t[1] !== y);
+    for (let k = 1; k < d; k += .5) this.keep[idx(Math.floor(x + .5 + nx * k), Math.floor(y + .5 + nz * k))] = 1; poe(nome, x + .5 + nx * r, y + .5 + nz * r, 2.95, nx, nz, al, v, { t: 'poste', px: x + .5, pz: y + .5, r }); return true
+  };
+  this.cross.slice(0, 3).forEach(([x, y], i) => this.outdoor ? poste(this.nomeCam?.[i] || `Trilha ${i + 1}`, [x + .5, .7, y + .5], 4.5) : corredor([x, y], `Corredor ${i + 1}`));
+  if (this.carro) {
+    const c = this.carro, T = this.telheiro; if (T) { const cx = (T.x0 + T.x1) / 2, cz = (T.z0 + T.z1) / 2 - .5, s = Math.sign(Math.sin(c.ry)) || 1, x = cx + s * 3.5, z = cz - 2.5, dx = c.x - x, dz = c.z - z, d = hyp(dx, dz); poe('Carro', x + dx / d * .098, z + dz / d * .098, 2.28, dx / d, dz / d, [c.x, .8, c.z], .26, { t: 'pilar', px: x, pz: z, r: .098 }) }
+    else if (!poste('Carro', [c.x, .8, c.z], 5, .26)) { const r = this.rooms[this.rm[idx(c.x | 0, c.z | 0)]]; let m = null, mp = -1e9; if (r) for (const [x, y, nx, nz] of this.walls(r)) { if (![-1, 0, 1].every(k => par(x - nx + nz * k, y - nz + nx * k)) || this.ocup.has(idx(x, y))) continue; const dx = c.x - x - .5, dz = c.z - y - .5, d = hyp(dx, dz), a = (dx * nx + dz * nz) / d; if (a < .3) continue; const p = -Math.abs(d - 4.5) + a; if (p > mp) { mp = p; m = [x, y, nx, nz] } } if (m) { const [x, y, nx, nz] = m; this.ocup.add(idx(x, y)); poe('Carro', x + .5 - nx * .5, y + .5 - nz * .5, 2.34, nx, nz, [c.x, .8, c.z], .28, { t: 'parede', topo: HT }) } }
+  }
+  const [gx, gz, nx, nz] = this.gate; poste('Saída', [gx + .5 + nx, 1.1, gz + .5 + nz], 5.5);
+  const pr = this.doors?.find(d => d.principal), C = this.casas[0]; if (pr && C) { // na fachada, ao lado da marquise, longe dos canos de chuva
+    const k = Math.round((C.x1 - C.x0) / 3.05), w = (C.x1 - C.x0) / k, canos = [C.x0 + .5, C.x1 - .5]; for (let j = 2; j < k; j += 4) canos.push(C.x0 + (j + .5) * w + 1.41); const lado = gx + .5 < pr.x ? -1 : 1; let X = 0; for (const s of [lado, -lado]) for (let a = 4.4; a < 7 && !X; a += .2) if (canos.every(q => Math.abs(q - pr.x - s * a) > .45)) X = pr.x + s * a; if (X) poe('Pátio', X, C.z1, 2.78, 0, 1, [lerp(X, gx + .5, .55), .6, C.z1 + 10], .42, { t: 'parede', topo: 3.27 })
+  }
+  if (this.cerca) { const c = this.cerca; poste('Fundos', [c.x + c.nx * .6, 1, c.z + c.nz * .6], 5.5) }
+};
+// a peça pronta vem inteira: separa a chapa com o braço (parada) do resto (que gira)
+const partes = () => {
+  if (partes.g) return partes.g; const o = LOTE.geoDe('security_camera'), A = o.attributes.position, I = o.index, n = A.count, pa = new Int32Array(n).map((_, i) => i), f = i => { while (pa[i] !== i) i = pa[i] = pa[pa[i]]; return i }, K = new Map, usa = new Uint8Array(n); for (let i = 0; i < I.count; i++) usa[I.getX(i)] = 1;
+  for (let i = 0; i < n; i++) { if (!usa[i]) continue; const k = Math.round(A.getX(i) * 4e3) + ',' + Math.round(A.getY(i) * 4e3) + ',' + Math.round(A.getZ(i) * 4e3), j = K.get(k); if (j === undefined) K.set(k, i); else pa[f(i)] = f(j) } for (let i = 0; i < I.count; i += 3) { const a = f(I.getX(i)); pa[f(I.getX(i + 1))] = a; pa[f(I.getX(i + 2))] = f(a) }
+  const alto = {}; for (let i = 0; i < n; i++) if (usa[i]) { const r = f(i); alto[r] = Math.max(alto[r] ?? -9, A.getY(i)) } const B = [], C = []; for (let i = 0; i < I.count; i += 3) (alto[f(I.getX(i))] < .095 ? B : C).push(I.getX(i), I.getX(i + 1), I.getX(i + 2));
+  return partes.g = [B, C].map(L => { const g = new THREE.BufferGeometry; for (const k in o.attributes) g.setAttribute(k, o.attributes[k]); g.setIndex(L); g.boundingSphere = o.boundingSphere; g.boundingBox = o.boundingBox; g.userData.fixo = true; return g })
+};
+P.montaCams = function (G) {
+  const K = this.K, L = this.cams; if (!L.length) return; const I = g => { const m = new THREE.InstancedMesh(g, LOTE.mat.o, L.length); m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; G.add(m); return m }, [a, b] = partes(), l = new THREE.InstancedMesh(new THREE.SphereGeometry(.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a18 }), L.length); l.frustumCulled = false; G.add(l);
+  K.cam = { a: I(a), b: I(b), l, sup: L.map(c => {
+    c.s = this.sala(c.x, c.z)[0]; c.M = new THREE.Matrix4().compose(new THREE.Vector3(c.X + c.nx * RAB, c.by, c.Z + c.nz * RAB), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, c.ry, 0)), U1);
+    const b = new Build, y = c.by, r = c.r; if (c.t === 'parede') { b.at(c.X, c.Z, c.ry); b.box('metal', .175, y + .04, .027, .11, .11, .054, 0xa9aca4); b.box('metal', .175, y + .04, .056, .088, .088, .006, 0x8d918a); b.tube('metal', [[.12, y + .04, .03], [.085, y + .03, .045], [.035, y + .045, .03]], .006, 0x202221, 8); b.cyl('metal', .175, (y + .095 + c.topo) / 2, .016, .011, .011, c.topo - y - .095, 0xa4a69e, 0, 0, 0, 7); for (let k = y + .25; k < c.topo - .08; k += .3) b.box('metal', .175, k, .014, .044, .014, .028, 0x7c807a) }
+    else {
+      b.at(c.px, c.pz, c.ry); if (c.t === 'poste') { const h = y + .40; if (this.outdoor) { b.cyl('wood', 0, h / 2 - .1, 0, r * .92, r * 1.16, h + .2, 0xb09a7c, .012, 0, .008, 11); b.cyl('wood', 0, h + .004, 0, r * .90, r * .90, .012, 0xb09a78, .012, 0, .008, 11); b.sph('dirt', 0, -.02, 0, .24, 0x5a4a38, 1, .34, 1, 0, 0, 0, 10) }
+        else { b.cyl('metal', 0, h / 2, 0, r, r, h, 0x8b918c, 0, 0, 0, 14); b.sph('metal', 0, h, 0, r * 1.12, 0x767c77, 1, .55, 1, 0, 0, 0, 12); b.cyl('cimento', 0, .03, 0, .17, .20, .14, 0x9a968c, 0, 0, 0, 14); b.box('metal', 0, .108, 0, .20, .014, .20, 0x6e736f); for (const i of [-.075, .075]) for (const j of [-.075, .075]) b.cyl('metal', i, .122, j, .011, .011, .022, 0x4c504d, 0, 0, 0, 6); b.cyl('metal', 0, .14, 0, r + .012, r + .02, .05, 0x7a807b, 0, 0, 0, 14) }
+        b.box('metal', 0, 1.66, r + .055, .17, .25, .11, 0x747b76); b.box('metal', 0, 1.79, r + .062, .195, .014, .135, 0x5d635f); b.cyl('metal', .055, 1.66, r + .114, .010, .010, .012, 0x2c2e2d, Math.PI / 2, 0, 0, 8); b.tube('metal', [[.05, 1.79, r + .02], [.052, (1.79 + y) / 2, r + .010], [.05, y - .06, r + .010], [.03, y + .015, r + .03]], .008, 0x1e2020, 10) }
+      for (const k of [.014, .062]) b.cyl('metal', 0, y + k, 0, r + .007, r + .007, .015, 0x565c58, 0, 0, 0, 14)
+    } b.at(0, 0); const m = b.mesh(this.mats); m.visible = false; G.add(m); return m
+  }) }
+};
+// para onde a cabeça aponta agora: vai, espera um pouco na ponta e volta
+P.giroCam = (c, t) => c.yaw + clamp(1.3 * Math.sin(t * .34 + c.X), -1, 1) * c.v;
+P.cabecaCam = function (c, t) { return _m.compose(_v.set(c.x, c.y, c.z), _q.setFromEuler(_e.set(-c.pit, this.giroCam(c, t) + Math.PI, 0, 'YXZ')), U1) };
+P.animaCams = function (t, lim) {
+  const K = this.K.cam; if (!K) return; let n = 0, k = 0; this.cams.forEach((c, i) => { const v = this.vePerto(c, lim); K.sup[i].visible = v; if (!v) return; K.a.setMatrixAt(n, c.M); const M = this.cabecaCam(c, t), p = _p.copy(LED).sub(PV).applyMatrix4(M); if (Math.sin(t * 4 + i * 2) > 0) K.l.setMatrixAt(k++, _l.makeTranslation(p.x, p.y, p.z)); K.b.setMatrixAt(n++, M.multiply(_l.makeTranslation(-PV.x, -PV.y, -PV.z))) });
+  K.a.count = K.b.count = n; K.a.visible = K.b.visible = n > 0; K.l.count = k; K.l.visible = k > 0; if (n) K.a.instanceMatrix.needsUpdate = K.b.instanceMatrix.needsUpdate = K.l.instanceMatrix.needsUpdate = true
+};
+const _p = new THREE.Vector3, _l = new THREE.Matrix4;
+// a imagem do monitor sai da lente de verdade
+P.olhoCam = function (i, t, cam) { const c = this.cams[i]; cam.position.copy(OLHO).sub(PV).applyMatrix4(this.cabecaCam(c, t)); cam.rotation.set(c.pit, this.giroCam(c, t), 0) };
+}

@@ -1,0 +1,76 @@
+// Tudo que está trancado, pregado ou quebrado: portão com tábuas, corrente e motor; grades, armários de vidro e caixotes.
+{
+  const P = World.prototype, malha = (g, m) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; return q }, peca = n => { const q = CARRO.it[n].clone(); q.position.set(0, 0, 0); return q }, suave = v => v * v * (3 - 2 * v);
+  // escolhe as paredes antes da mobília, para nada tampar a frente
+  P.lugaresTrancados = function () {
+    this.tran = []; const L = this.shuf(this.rooms.filter(r => !r.sec && !/garagem|secreto|espelhos/.test(r.type))); if (!L.length) return; let k = 0;
+    for (const t of ['caixote', 'vitrine', 'grade', 'caixote', 'grade', 'vitrine', 'caixote']) for (let n = 0; n < L.length; n++) {
+      const r = L[k++ % L.length]; if (this.tran.filter(q => q.r === r).length > (L.length < 7 ? 1 : 0) || t !== 'caixote' && /guarita|casinha|bilhete/.test(r.type)) continue; let ok = false;
+      if (t === 'caixote') this.wallProp(r, 1, 2, (b, x, z, nx, nz) => { ok = true; const X = x - nx * .2, Z = z - nz * .2; this.tran.push({ t, r, x: X, z: Z, y: .25, nx, nz, cx: [.42, .27, .3], i: [X, .2, Z] }) }, 1, 1);
+      else for (const [x, y, nx, nz] of this.walls(r)) {
+        const i = idx(x, y); if (this.g[i] || this.keep[i] || this.ocup.has(i) || this.at(x - nx, y - nz) !== 1 || this.at(x + nx, y + nz) || this.nearSpecial(x, y, 2)) continue; const X = x + .5 - nx * .5, Z = y + .5 - nz * .5, v = t === 'vitrine';
+        this.keep[i] = 1; this.ocup.add(i); this.tran.push(v ? { t, r, x: X + nx * .15, z: Z + nz * .15, y: 1.17, nx, nz, cx: [.42, .5, .16], i: [X + nx * .14, 1.2, Z + nz * .14] } : { t, r, x: X + nx * .13, z: Z + nz * .13, y: .44, nx, nz, cx: [.36, .26, .15], i: [X + nx * .13, .205, Z + nz * .13] }); ok = true; break
+      } if (ok) break
+    }
+  };
+  // peças e ferramentas: sorteia até ter certeza de que dá para resolver tudo
+  P.espalhaFerr = function (it, ok, liv, lock, mete) {
+    const T = this.tran, tl = T.map(q => q.r.lock ?? -1), n0 = it.length, dif = this.cfg.dif === 2; const poe = (v, c) => { const [x, y, z] = T[c].i; it.push({ x, y, z, k: 'ferr', v, c }) };
+    for (let tent = 0; tent < 80; tent++) {
+      it.length = n0; const L = this.shuf([22, 23, 24, 25, 26, 27]), C = this.shuf(T.map((_, i) => i)), n = Math.min(L.length, Math.max(0, C.length - (dif ? 1 : 2))); for (let i = 0; i < n; i++) poe(L[i], C[i]); for (const v of L.slice(n)) mete(ok, 9, { k: 'ferr', v });
+      const livres = C.slice(n), pc = livres.find(c => T[c].t !== 'caixote'); mete(liv, 14, { k: 'ferr', v: 28 }); mete(tent % 2 ? ok : liv, 12, { k: 'ferr', v: 29 }); if (this.poco) mete(liv, 12, { k: 'ferr', v: 30 }); if (dif && pc !== undefined) { poe(21, pc); livres.splice(livres.indexOf(pc), 1) } else mete(liv, 12, { k: 'ferr', v: 21 });
+      for (const c of livres) { const [x, y, z] = T[c].i, q = this.r(); it.push({ x, y, z, c, ...(q < .35 ? { k: 'pilha' } : q < .7 ? { k: 'comida', v: 3 } : { k: 'grana', v: 50 }) }) }
+      const tem = new Set, foi = new Set, abre = l => l < 0 || !this.locks[l].tab || tem.has(21); for (let mu = 1; mu;) { mu = 0; for (const i of it) if (!foi.has(i) && (i.c === undefined ? abre(lock(i)) : abre(tl[i.c]) && tem.has(TRAN[T[i.c].t].f))) { foi.add(i); mu = 1; if (i.k === 'ferr') tem.add(i.v) } } if (foi.size === it.length) return
+    }
+    it.length = n0; for (const v of [21, 22, 23, 24, 25, 26, 27, 28, 29]) mete(liv, 5, { k: 'ferr', v })
+  };
+  // tábua que solta de um lado, tomba e fica no chão
+  const novaTabua = (n, a, L = 1) => { const g = new THREE.Group, q = malha(PORTA.c[n], PORTA.c.m); q.rotation.z = a; q.scale.x = L; g.add(q); g.q = q; return g };
+  const tomba = (b, on, dt) => {
+    if (b.t === undefined) b.t = on ? 1 : 0; else if (on && b.t < 1) b.t = Math.min(1, b.t + dt / 1.15); if (b._t === b.t) return; b._t = b.t; const p = suave(Math.min(1, b.t / .3)), q = Math.max(0, (b.t - .3) / .7), c = q * q, d = b.d;
+    b.g.position.set(b.x + b.lx * q, b.y * (1 - c) + .024 * c, b.z + d * (.09 * p + (.38 + b.i * .2) * q)); b.g.rotation.set(d * (.22 * p + (Math.PI / 2 - .22) * Math.min(1, q * 1.12)), 0, 0); b.g.q.rotation.z = b.a * (1 - q) + (b.a + b.gi) * q
+  };
+  P.montaTrancas = function (G, M) {
+    const [, , nx, nz] = this.gate, o = this.gateM, ry = o.rotation.y, c = Math.cos(ry), s = Math.sin(ry), px = o.position.x, pz = o.position.z; this.gateP = { x: px + nx * .1, z: pz + nz * .1, ry }; this.motorP = { x: px + 1.98 * c + .36 * s, z: pz - 1.98 * s + .36 * c };
+    // três tábuas atravessadas no portão
+    this.tabP = [['tabg0', .5, -.045, .12, .35], ['tabg1', 1.36, .085, -.2, -.5], ['tabg2', 2.02, -.06, .15, .28]].map(([n, y, a, lx, gi], i) => { const g = novaTabua(n, a); g.position.set(0, y, .1 + i * .012); o.add(g); return { g, x: 0, y, z: .1 + i * .012, a, lx, gi, d: 1, i } });
+    { const g = this.corP = new THREE.Group, b = new Build, n = 20; for (let k = 0; k < n; k++) { const a = k / n * 6.283; b.tor('metal', .16 * Math.cos(a), .02 * Math.sin(a * 2) - .012 * Math.sin(k * 5), .085 * Math.sin(a), .027, .0068, 0x8d857a, k % 2 ? 1.35 : .25, -a, k % 2 ? .4 : 0) } for (let k = 0; k < 4; k++) b.tor('metal', .1 + k * .006, -.035 - k * .042, .088, .025, .0065, 0x8d857a, k % 2 ? 1.5 : 0, k % 2 ? 0 : .3, 0); g.add(b.mesh(M)); const q = peca('cadeado'); q.scale.setScalar(1.45); q.position.set(-.015, -.135, .108); g.add(q); g.position.set(0, .92, 0); o.add(g) }
+    // o motor: caixa aberta no pilar, com o que falta à mostra
+    { const g = this.motG = new THREE.Group, a = 2.25, h = [-.274, .226]; g.add(malha(PORTA.b.quadro, PORTA.b.m), peca('maquina')); const pl = peca('placa'); pl.position.set(h[0] + Math.cos(a) * .27 + Math.sin(a) * .016, .47, h[1] + Math.sin(a) * .27 - Math.cos(a) * .016); pl.rotation.y = Math.atan2(Math.sin(a), -Math.cos(a)); g.add(pl);
+      const f = peca('fusivel'); f.position.set(-.155, .66, .0665); const e = new THREE.Group, e1 = peca('engre'); e1.rotation.z = -Math.PI / 2; e.add(e1); e.position.set(.032, .48, .112); const m = new THREE.Group, m1 = peca('manivela'); m1.rotation.z = -Math.PI / 2; m1.position.set(-.019, -.09, 0); m.add(m1); m.position.set(.349, .48, .112); this.motP = [f, e, peca('correiam'), m]; for (const q of this.motP) { q.userData.p = q.position.clone(); q.visible = false; g.add(q) }
+      g.position.set(1.98, .74, .236); o.add(g); const b = new Build; b.cyl('metal', 1.8, .37, .3, .02, .02, .75, 0x6c6a64); b.cyl('metal', 1.8, .3, .3, .027, .027, .04, 0x5a5852); b.box('metal', 1.8, .5, .262, .09, .025, .07, 0x5a5852); o.add(b.mesh(M)); this.ledP.position.set(2.19, 1.545, .43); this.ledP.scale.setScalar(.8) }
+    // aviso de choque na cerca fraca
+    { const C = this.cerca, p = peca('placa'), t = [C.nz, -C.nx]; p.scale.setScalar(1.15); p.position.set(C.x - t[0] * 1.02 + C.nx * .03, 1.62, C.z - t[1] * 1.02 + C.nz * .03); p.rotation.set(0, Math.atan2(C.nx, C.nz), .05); G.add(p); const f = this.faisca = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.halo, color: 0x9fd0ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.visible = false; G.add(f); f.esp = 2 }
+    // tábuas em cima do alçapão
+    if (this.tunel) this.tabT = [['tabp0', .55, .2], ['tabp1', -.62, -.15]].map(([n, r, d], i) => { const g = new THREE.Group, q = malha(PORTA.c[n], PORTA.c.m); q.rotation.x = -Math.PI / 2; q.scale.x = .62; g.add(q); g.position.set(this.tunel.x, .12 + i * .032, this.tunel.z + d); g.rotation.y = r; G.add(g); return { g, r, x: g.position.x, y: g.position.y, z: g.position.z, s: i ? -1 : 1 } });
+    // grades, armários e caixotes
+    const k = 'abc'[this.km], vid = new THREE.MeshStandardMaterial({ color: 0xa9bdb8, roughness: .07, metalness: 0, transparent: true, opacity: .16, envMap: CARRO.env, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+    this.tran.forEach((q, i) => {
+      const g = q.o = new THREE.Group, R = rng(this.cfg.seed + i * 17 + 3), ry = Math.atan2(q.nx, q.nz); g.rotation.y = ry;
+      if (q.t === 'caixote') { g.position.set(q.x, 0, q.z); g.add(malha(PORTA.c.caixote, PORTA.c.m)); const b = new Build; b.box('cloth', 0, .1, 0, .68, .14, .46, 0x8a7848); for (let n = 0; n < 26; n++) b.box('flat', (R() - .5) * .6, .175 + R() * .012, (R() - .5) * .4, .11 + R() * .12, .004, .006, [0xb09a5e, 0x9a834c, 0xc2ad70][R() * 3 | 0], (R() - .5) * .5, R() * 6, 0); g.add(b.mesh(M)); const t = q.mv = malha(PORTA.c.tampa, PORTA.c.m); t.position.set(0, .475, 0); g.add(t) }
+      else if (q.t === 'grade') {
+        g.position.set(q.x - q.nx * .13, .44, q.z - q.nz * .13); const b = new Build, D = .25, c = 0x9a9890; for (const s of [-1, 1]) { b.box('metal', s * .335, 0, D / 2, .012, .47, D, c); b.box('metal', 0, s * .235, D / 2, .682, .012, D, c); b.box('metal', s * .36, 0, .008, .06, .53, .012, c); b.box('metal', 0, s * .26, .008, .74, .06, .012, c) } b.box('flat', 0, 0, .006, .66, .46, .006, 0x050505); g.add(b.mesh(M)); const h = q.mv = new THREE.Group, e = malha(PORTA.b.grade, PORTA.b.m); e.position.set(.31, -.21, 0); h.position.set(-.31, .21, D + .002); h.add(e); g.add(h) }
+      else {
+        g.position.set(q.x - q.nx * .148, .68, q.z - q.nz * .148); g.add(malha(PORTA[k].vitrine, PORTA[k].m)); const v = q.mv = new THREE.Mesh(new THREE.PlaneGeometry(.71, .87), vid); v.position.set(0, .49, .279); g.add(v); const p = [], X = .352, Y = .432, borda = t => { const l = (t % 1) * 4, s = l | 0, f = l - s; return s === 0 ? [-X + 2 * X * f, -Y] : s === 1 ? [X, -Y + 2 * Y * f] : s === 2 ? [X - 2 * X * f, Y] : [-X, Y - 2 * Y * f] }, N = 22; for (let n = 0; n < N; n++) { if (R() < .22) continue; const a = borda(n / N), b = borda((n + 1) / N), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], f = .12 + R() * R() * .5, t = [m[0] * (1 - f) + (R() - .5) * .06, m[1] * (1 - f) + (R() - .5) * .06]; p.push(...a, 0, ...b, 0, ...t, 0) } // cacos presos no caixilho
+        const ch = []; for (let n = 0; n < 34; n++) { const a = (R() - .5) * 1.1, b = .3 + R() * R() * .9, e = .015 + R() * .05, w = R() * 6.28; for (let j = 0; j < 3; j++) ch.push(a + Math.cos(w + j * 2.1) * e * (.5 + R()), .006 + R() * .004, b + Math.sin(w + j * 2.1) * e * (.5 + R())) }
+        const mk = (P, y, z) => { const e = new THREE.BufferGeometry; e.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); e.computeVertexNormals(); const m = new THREE.Mesh(e, vid); m.position.set(0, y, z); m.visible = false; g.add(m); return m }; q.ca = [mk(p, .49, .279), mk(ch, -.68, 0)] }
+      G.add(g)
+    })
+  };
+  // porta pregada: três tábuas do lado de fora
+  P.montaTabuas = function () { this.tabD = []; for (const d of this.doors) if (d.lock !== undefined && this.locks[d.lock].tab && d.g) [['tabp0', .52, .07, .1, .4], ['tabp1', 1.2, -.09, -.15, -.6], ['tabp0', 1.86, .05, .1, .25]].forEach(([n, y, a, lx, gi], i) => { const g = novaTabua(n, a), z = -d.lado * (1.137 + i * .006); g.position.set(0, y, z); d.g.add(g); this.tabD.push({ g, x: 0, y, z, a, lx, gi, d: -d.lado, i }) }) };
+  const _c = new THREE.Vector3;
+  P.animaTrancas = function (S, t, dt) {
+    if (!this.tabP) return; dt = Math.min(dt, .06); const por = S.por | 0; this.tabP.forEach((b, i) => tomba(b, por >> i & 1, dt)); this.tabD?.forEach(b => tomba(b, (S.tbd | 0) > b.i, dt));
+    { const g = this.corP, on = por & 8 ? 1 : 0; if (g.t === undefined) g.t = on; else if (on && g.t < 1) g.t = Math.min(1, g.t + dt * 1.7); if (g._t !== g.t) { g._t = g.t; const c = g.t * g.t; g.position.set(0, .92 * (1 - c) + .03 * c, .26 * g.t); g.rotation.set(1.3 * g.t, .5 * g.t, 0) } }
+    this.motP.forEach((q, i) => { const on = por >> 4 + i & 1; if (q.t === undefined) q.t = on; else if (on && q.t < 1) q.t = Math.min(1, q.t + dt * 2.6); q.visible = q.t > .01; if (q._t !== q.t) { q._t = q.t; const e = (1 - q.t) ** 2; q.position.copy(q.userData.p); if (i === 3) q.position.x += .16 * e; else q.position.z += .2 * e } });
+    if (S.gir !== this._gir) { if (this._gir !== undefined) this.girT = .3; this._gir = S.gir } this.girT = Math.max(0, (this.girT || 0) - dt); { const ab = S.open && (this.gateM.t || 0) < 1; this.girV = lerp(this.girV || 0, ab ? 8 : this.girT > 0 ? 4.4 : 0, Math.min(1, dt * 6)); this.girA = (this.girA || 0) + this.girV * dt; this.motP[1].rotation.x = this.motP[3].rotation.x = this.girA }
+    this.tabT?.forEach((b, i) => { const on = por & (i ? 512 : 256) ? 1 : 0; if (b.t === undefined) b.t = on; else if (on && b.t < 1) b.t = Math.min(1, b.t + dt * 1.5); if (b._t !== b.t) { b._t = b.t; const e = suave(b.t); b.g.position.set(b.x + b.s * .95 * e, b.y + Math.sin(e * 3.14) * .3 - (b.y - .02) * e, b.z); b.g.rotation.set(0, b.r + b.s * .7 * e, 0) } });
+    this.tran.forEach((q, i) => {
+      const on = S.tra >> i & 1; if (q.tt === undefined) q.tt = on; else if (on && q.tt < 1) q.tt = Math.min(1, q.tt + dt * (q.t === 'vitrine' ? 9 : 1.35)); if (q._t === q.tt) return; q._t = q.tt; const e = suave(q.tt);
+      if (q.t === 'caixote') { q.mv.position.set(.06 * e, .475 + Math.sin(e * 3.14) * .12 - .20 * e, .50 * e); q.mv.rotation.set(1.22 * e, 0, 0) } else if (q.t === 'grade') { const b = q.tt < 1 ? Math.min(1, q.tt * 1.7) : 1, a = 1 - Math.cos(b * 7) * Math.exp(-b * 3.4) * (1 - b * .2); q.mv.rotation.z = -1.62 * Math.min(1.12, a * b + (1 - b) * b); q.mv.position.z = .252 + .02 * e } else { q.mv.visible = !on; for (const c of q.ca) c.visible = !!on }
+    });
+    // a cerca estala de vez em quando
+    const f = this.faisca, C = this.cerca, o = this.olho; if (o && S.cer < 1) { f.esp -= dt; const d = hyp(o.x - C.x, o.z - C.z); if (f.esp < 0 && d < 15) { f.esp = .7 + Math.random() * 3.6; f.vida = .13; f.position.set(C.x + (Math.random() - .5) * 2.6 * Math.abs(C.nz), .5 + Math.random() * 1.8, C.z + (Math.random() - .5) * 2.6 * Math.abs(C.nx)); if (typeof Som !== 'undefined' && dt) { const a = Som.at(C.x, C.z, 13); Som.toca('choque', a.g * .5, a.p, .85 + Math.random() * .4) } } f.vida = (f.vida || 0) - dt; f.visible = f.vida > 0; if (f.visible) f.scale.setScalar(.12 + Math.random() * .3) } else f.visible = false
+  };
+}

@@ -1,0 +1,95 @@
+// O que dá para fazer no Parque Alegria: ligar e andar nos brinquedos, a vidente e os sustos do capítulo 7.
+// musica: quanto dura uma volta ligada na alavanca; frio: espera até ligar de novo; baixo: até que ângulo do chão dá para subir na cabine
+const PQ = { musica: 46, frio: 55, moeda: 10, baixo: .33, sozinho: [34, 70, 75, 150], pega: 2.5 };
+// a = quem está num brinquedo: a.mt de 1 a 12 é o cavalo, de 21 a 32 é a cabine da roda
+function alvosParque(w, S, a, c) {
+  const Q = w.pq, t = w.pqT ?? S.t, D = Q.roda, tudo = [a.x, 1, a.z, 9, 9, 9], ld = S.gi[0][3] > .01, lr = S.gi[1][3] > .01;
+  if (a.mt > 20) { const i = a.mt - 21, e = w.embaixo(i, t); if (e < 1) c(e < PQ.baixo * 1.5 ? 'des' : 'alt', e < PQ.baixo * 1.5 ? 'Descer da roda' : 'Espere chegar embaixo para descer', a.x, 1, a.z, 9, e < PQ.baixo * 1.5 ? 0 : 1e9, 0, tudo, 9, 9); S.items.forEach((it, n) => { if (it.lg === 3 && !it.s && it.rd === i) c('it' + n, 'Pegar ' + nomeIt9(it), a.x, 1, a.z, 9, 0, 3, tudo, 9, 9) }); return }
+  if (a.mt) { c('ape', 'Descer do cavalo', a.x, 1, a.z, 9, 0, 0, tudo, 9, 9); return }
+  for (const q of Q.alav) { const on = q.k === 1 ? ld : lr, cx = [q.x, 1.06, q.z, .26, .50, .24], ener = S.pow > 0 || on; if (!ener) { c('alv0', 'Sem energia. Ligue um gerador', q.x, 1, q.z, 1.8, 1e9, -.2, cx, .28, .8); continue } const fr = q.k === 1 && !on && S.gi[0][5] && t - S.gi[0][0] < PQ.frio; c('alv' + q.k, q.k === 1 ? on ? 'Desligar o carrossel' : fr ? 'O motor está quente. Espere um pouco' : 'Ligar o carrossel (faz barulho)' : on ? 'Parar a roda-gigante' : 'Ligar a roda-gigante', q.x, 1, q.z, 1.8, fr ? 1e9 : .7, .4, cx, .28, .8) }
+  // cabine que está passando embaixo
+  if (Math.abs(a.x - D.x) < 1.7 && Math.abs(a.z - D.z) < 3) { let i = 0; for (let k = 1; k < BRINQ.roda.n; k++) if (w.embaixo(k, t) < w.embaixo(i, t)) i = k; const [x, y, z] = w.cabine(i, S, t), cx = [x, y - 1.25, z, .75, .75, .6], n = S.acts.filter(b => b.mt === 21 + i && !b.st).length; S.items.forEach((it, j) => { if (it.lg === 3 && !it.s && it.rd === i) c('it' + j, 'Pegar ' + nomeIt9(it), x, 1, z, 3, 0, 1.6, cx, .45, 2.4) }); c('sen' + i, n > 1 ? 'Cabine cheia' : 'Subir na cabine', x, 1, z, 3, n > 1 ? 1e9 : .2, .5, cx, .45, 2.4) }
+  // cavalo mais perto
+  const C = Q.car, d = hyp(a.x - C.x, a.z - C.z); if (d < 5.4) { const an = giroDe(S.gi[0], t)[0]; for (let k = 0; k < 12; k++) { const [x, z] = w.lugarCavalo(k, an); if (hyp(x - a.x, z - a.z) < 1.7 && !S.acts.some(b => b.mt === k + 1 && !b.st)) c('cav' + k, 'Montar no cavalo', x, 1, z, 1.9, .15, .1, [x, 1.05, z, .42, .5, .42], .2, 1.5) } }
+  const V = Q.vid; if (V) { const ok = (a.gr | 0) >= PQ.moeda; c('zil', ok ? `Perguntar para a vidente (R$ ${PQ.moeda})` : `A vidente cobra R$ ${PQ.moeda}`, V.x + V.nx * .4, 1, V.z + V.nz * .4, 1.9, ok ? .6 : 1e9, .3, [V.x + V.nx * .2, 1.1, V.z + V.nz * .2, .46, .9, .3], .2, .9) }
+}
+const nomeIt9 = it => it.k === 'peca' ? LEVA[it.v].n : it.k === 'ferr' ? FERR[it.v].n : 'isso';
+{
+const P = World.prototype, SM = Sim.prototype, CT = Ctl.prototype, AL = [0, .78];
+P.embaixo = function (k, t) { const a = giroDe((this.pqS || { gi: [0, [0, 0, 0, 0]] }).gi[1], t)[0] + k / BRINQ.roda.n * Math.PI * 2; return Math.abs(angDiff(a, -Math.PI / 2)) };
+// onde fica sentado quem está num brinquedo: x, z, altura do assento e para onde o brinquedo olha
+P.assento = function (a, S, t) {
+  if (a.mt <= 12) { const an = giroDe(S.gi[0], t)[0], [x, z, q] = this.lugarCavalo(a.mt - 1, an); const yw = Math.PI - q; return { x: x + Math.sin(yw) * .30, z: z + Math.cos(yw) * .30, y: BRQ.alturaCav(a.mt - 1, an * 3.4) + 1.04, yaw: yw, chao: 0 } }
+  const i = a.mt - 21, [x, y, z] = this.cabine(i, S, t), L = S.acts.filter(b => b.mt === a.mt && !b.st).sort((p, q) => p.id - q.id), s = L.findIndex(b => b.id === a.id) % 2 === 1 ? .42 : -.42; return { x: x + s, z, y: y + BRINQ.roda.piso + .45, yaw: Math.PI, chao: y + BRINQ.roda.piso }
+};
+// o que empurra no carrossel: o miolo, os cavalos e o banco
+P.colidePq = function (p, r) {
+  const C = this.pq.car, dx = p.x - C.x, dz = p.z - C.z, d = hyp(dx, dz); if (d > 5.6 || p.mt) return; const an = this.pqA?.[0] ?? .7, sai = (x, z, m) => { const a = p.x - x, b = p.z - z, e = hyp(a, b); if (e < m) { const k = e > .01 ? 1 / e : 0; p.x = x + (k ? a * k : 1) * m; p.z = z + b * k * m } };
+  for (let k = 0; k < 12; k++) { const [x, z] = this.lugarCavalo(k, an); if (Math.abs(x - p.x) < 1.1 && Math.abs(z - p.z) < 1.1) sai(x, z, .36 + r) } const c = Math.cos(an), s = Math.sin(an); sai(C.x + c * BRINQ.car.ext, C.z + s * BRINQ.car.ext, .58 + r); sai(C.x, C.z, 1.34 + r)
+};
+{ const c0 = P.collide; P.collide = function (p, r) { const q = c0.apply(this, arguments); if (this.alegria) this.colidePq(p, r || .3); return q } }
+// a plataforma leva junto quem pisa nela
+P.levaPq = function (p, dt) { const C = this.pq.car, v = this.pqA?.[1] || 0; if (Math.abs(v) < .004 || p.mt) return; const dx = p.x - C.x, dz = p.z - C.z, d = hyp(dx, dz); if (d > BRINQ.car.R || d < 1.2) return; const a = v * dt, c = Math.cos(a), s = Math.sin(a); p.x = C.x + dx * c - dz * s; p.z = C.z + dx * s + dz * c; p.yaw -= a };
+// peças escondidas nos brinquedos: uma no meio dos espelhos, outra rodando numa cabine
+P.itensParque = function () {
+  const L = this.items, R = this.r, pega = v => L.find(i => i.k === 'ferr' && i.v === v), F = this.shuf([23, 24, 25, 26]).map(pega).filter(Boolean), solta = it => { if (it.c !== undefined) L.push({ k: 'grana', v: 20, x: it.x, y: it.y, z: it.z, c: it.c }); for (const k of ['g', 'gk', 'c', 'pa', 'cf']) delete it[k]; return it }, E = this.pq.esp9.meio; if (F[0]) Object.assign(solta(F[0]), { x: E[0], z: E[1], y: .02 }); if (F[1]) Object.assign(solta(F[1]), { x: this.pq.roda.x, z: this.pq.roda.z + 2, y: 1.2, lg: 3, rd: this.ri(0, BRINQ.roda.n - 1) });
+};
+// ---------- regras, no aparelho de quem abriu a sala ----------
+SM.mexe = function (i, on, fan = 0) { const S = this.S, f = v => +v.toFixed(4), [a, v] = giroDe(S.gi[i], S.t); S.gi[i] = [f(S.t), f(a % (Math.PI * 2)), f(v), on ? i ? GIRO.roda : GIRO.car : 0, fan, 0] };
+SM.usaParque = function (a, key, n) {
+  const S = this.S, w = this.w, Q = w.pq, D = Q.roda; if (key === 'alv1' || key === 'alv2') { const i = key === 'alv1' ? 0 : 1, on = !(S.gi[i][3] > .01), q = Q.alav[i]; this.mexe(i, on); if (!i) { this.cgF = S.t + PQ.musica; this.cgN = 0; if (!on) S.gi[0][5] = 1 } this.ev('alavanca', q.x, q.z, a.id, i * 2 + (on ? 1 : 0)); if (on) { const c = i ? D : Q.car; this.alert(c.x, c.z + (i ? 3 : 5.5)) } return true }
+  if (key.startsWith('sen')) { a.mt = 21 + n; a.mt0 = S.t; a.hd = -1; this.ev('sentou', a.x, a.z, a.id, a.mt); return true } if (key.startsWith('cav')) { a.mt = 1 + n; a.mt0 = S.t; this.ev('sentou', a.x, a.z, a.id, a.mt); return true }
+  if (key === 'des') { const p = w.nearFree(D.x + (Math.random() - .5), D.z + 2.3); this.setPos(a, p[0], p[1]); this.ev('sentou', a.x, a.z, a.id, 0); return true }
+  if (key === 'ape') { const C = Q.car, p = w.assento(a, S, S.t), d = hyp(p.x - C.x, p.z - C.z) || 1, k = (d + 1.15) / d; this.setPos(a, C.x + (p.x - C.x) * k, C.z + (p.z - C.z) * k); this.ev('sentou', a.x, a.z, a.id, 0); return true }
+  if (key === 'zil') { a.gr -= PQ.moeda; const fal = S.items.map((it, i) => [it, i]).filter(([it]) => !it.s && (it.k === 'ferr' && it.v >= 21 && it.v <= 29 || it.k === 'peca' || it.k === 'chave')), gat = fal.filter(([it]) => it.k === 'ferr' && it.v >= 22 && it.v <= 27), L = gat.length && Math.random() < .75 ? gat : fal, e = L[Math.random() * L.length | 0]; this.ev('zilda', Q.vid.x, Q.vid.z, a.id, e ? e[1] : -1); this.nq.push([Q.vid.x, Q.vid.z, 6, a.id]); return true }
+  return false
+};
+SM.regrasParque = function (dt) {
+  const S = this.S, w = this.w, Q = w.pq, C = Q.car, D = Q.roda, on = S.gi[0][3] > .01, gente = S.acts.filter(a => a.k === 's' && !a.st);
+  if (on) { if (S.t > (this.cgF || 0)) { const fan = S.gi[0][4]; this.mexe(0, 0, fan); S.gi[0][5] = fan ? 0 : 1; this.ev('carpara', C.x, C.z, 0, fan) } else if ((this.cgN = (this.cgN || 0) - dt) <= 0) { this.cgN = 2.2; (this.nq = this.nq || []).push([C.x, C.z, S.gi[0][4] ? 11 : 17, -1]) } }
+  // de vez em quando ele liga sozinho, com gente por perto mas não em cima
+  else { const P9 = PQ.sozinho; this.cgX = this.cgX ?? P9[0] + Math.random() * (P9[1] - P9[0]); if (S.t > this.cgX) { const d = Math.min(99, ...gente.map(a => hyp(a.x - C.x, a.z - C.z))); if (d > 8 && d < 27) { this.mexe(0, 1, 1); this.cgF = S.t + 24; this.cgX = S.t + P9[2] + Math.random() * (P9[3] - P9[2]); this.ev('carsoz', C.x, C.z, 0, 0) } } }
+  for (const a of gente) if (a.mt) { if (a.hd >= 0) a.mt = 0; if (a.mt > 20 && S.t - (a.mt0 || 0) > 3.5) { const p = w.assento(a, S, S.t); if (p.chao < 1.25) for (const m of S.acts) if (m.k === 'm' && !m.st && !m.T.stun && !m.hu && !(a.T.inv > 0) && hyp(m.x - D.x, m.z - D.z) < PQ.pega && Math.abs(m.z - D.z) < 2.45) { this.cap(a, m); break } if (a.mt && S.gi[1][3] < .01 && p.chao > 1.6) { this.pre9 = (this.pre9 || 0) + dt; if (this.pre9 > 16) { this.pre9 = 0; this.mexe(1, 1); this.ev('alavanca', D.x, D.z, 0, 3) } } else this.pre9 = 0 } }
+};
+{ const r0 = SM.rules; SM.rules = function (dt) { if (this.w.alegria && !this.S.ph) this.regrasParque(dt); return r0.apply(this, arguments) };
+  const s0 = SM.step; SM.step = function (dt) { const w = this.w, S = this.S; if (!w.alegria) return s0.apply(this, arguments); w.pqS = S; const poe = () => { for (const a of S.acts) if (a.mt) { if (a.st || a.k !== 's') { a.mt = 0; continue } const p = w.assento(a, S, S.t); a.x = p.x; a.z = p.z; a.lg = 0; a.el = 0 } }; w.pqA = giroDe(S.gi[0], S.t); poe(); const r = s0.apply(this, arguments); w.pqA = giroDe(S.gi[0], S.t); poe(); for (const a of S.acts) if (!a.hu && !a.st && !a.mt && a.hd < 0) { w.levaPq(a, dt); w.colidePq(a, .3) } return r };
+  // quem está no alto da roda não é alcançado: ele fica rondando embaixo
+  const m0 = SM.monster; SM.monster = function (m, dt) { if (!this.w.alegria) return m0.apply(this, arguments); const L = []; for (const b of this.S.acts) if (b.mt > 20 && !b.st) { L.push(b); b.lg = 3; b.el = 1 } const r = m0.apply(this, arguments); for (const b of L) { b.lg = 0; b.el = 0 } return r };
+  const p0 = SM.setPos; SM.setPos = function (a) { a.mt = 0; return p0.apply(this, arguments) }; const c0 = SM.cap; SM.cap = function (v) { if (v.mt) { const p = this.w.nearFree(v.x, v.z); v.mt = 0; if (p) { v.x = p[0]; v.z = p[1] } } return c0.apply(this, arguments) };
+  const a0 = SM.ability; SM.ability = function (a) { if (a.mt) return; return a0.apply(this, arguments) };
+  // quem joga: sentado, vai com o brinquedo e só olha em volta
+  const u0 = CT.update; CT.update = function (dt, a, S, w) { const r = u0.apply(this, arguments); if (!w.alegria || !a) return r; const t = w.pqT ?? S.t; if (a.mt && !a.st) { const p = w.assento(a, S, t); if (this.mt !== a.mt) { this.mt = a.mt; this.yaw = p.yaw; this.pit = 0; this.cr = false; this.by9 = p.yaw } else if (a.mt <= 12) { this.yaw += angDiff(p.yaw, this.by9); this.by9 = p.yaw } this.x = p.x; this.z = p.z; this.vx = this.vz = 0; this.bits &= ~3 } else { this.mt = 0; if (!a.st && a.hd < 0 && !a.lg) { w.levaPq(this, dt); w.colidePq(this, .27) } } return r } }
+}
+// ---------- o que cada um vê e escuta ----------
+const Parque = {
+  // na hora de desenhar, ele aparece sentado na cabine do lado
+  poe(v) { const U = this.su9, m = U?.pos && U.m, g = m?.g; if (!g || !v.first) return null; const p = g.position.clone(), r = g.rotation.y, q = g.visible; g.position.set(U.pos.x, U.pos.y, U.pos.z); g.rotation.y = U.pos.ry; g.visible = true; g.updateMatrixWorld(true); const O9 = []; for (const l of ['R', 'L']) for (const [n, a] of [['_Thigh', 1.42], ['_Calf', -1.50], ['_Foot', .10]]) { const o = g.getObjectByName('Bip01_' + l + n); if (o) { O9.push([o, o.quaternion.clone()]); gira(o, g, 1, 0, 0, a) } } g.updateMatrixWorld(true); return () => { for (const [o, q] of O9) o.quaternion.copy(q); g.position.copy(p); g.rotation.y = r; g.visible = q; g.updateMatrixWorld(true) } },
+  lugarDe(w, S, it) {
+    if (it.lg === 3) return 'girando numa cabine da roda-gigante'; if (it.lg === 1) return 'no fundo do poço'; if (it.lg === 2) return 'no alto da caixa d’água'; const q = it.g !== undefined && !it.mv ? w.gav[it.g] : it, r = w.roomAt(q.x, q.z), Q = w.pq; if (r) return r.type === 'espelhos' ? 'dentro da casa dos espelhos' : `${{ bilhete: 'na bilheteria', escrit: 'na administração', lanche: 'na lanchonete', brindes: 'no depósito de brindes', forca: 'na oficina', camarim: 'no camarim do Guizo' }[r.type] || 'na ' + r.nome.toLowerCase()}${it.c !== undefined && !it.mv ? ', bem trancada' : ''}`;
+    const L = [['perto do carrossel', Q.car.x, Q.car.z], ['perto da roda-gigante', Q.roda.x, Q.roda.z], ['perto do bate-bate', (Q.bate.x0 + Q.bate.x1) / 2, (Q.bate.z0 + Q.bate.z1) / 2], ['perto do portão', w.gate[0], w.gate[1] - 3], ['perto da casa dos espelhos', Q.esp9.frente.x, Q.esp9.frente.z], ['perto do poço', w.poco?.x ?? -99, w.poco?.z ?? -99], ['perto do carro', w.carro?.x ?? -99, w.carro?.z ?? -99]]; return L.sort((a, b) => hyp(a[1] - q.x, a[2] - q.z) - hyp(b[1] - q.x, b[2] - q.z))[0][0]
+  },
+  evento(G, gfx, ty, x, z, a, b, n, eu) {
+    const Me = (...q) => G.vs.forEach(v => { if (!eu || v === eu) v.avisa(...q) }), todos = (...q) => G.vs.forEach(v => v.avisa(...q)), w = G.w, som = (k, v, far = 30, r = 1) => { const q = Som.at(x, z, far); Som.toca(k, q.g * v, q.p, r) };
+    if (ty === 'alavanca') { som('alav', 1.1); if (b === 3 && !a) todos('A roda voltou a girar', '', 'olho', 'Ninguém encostou na alavanca.'); else if (!eu) todos(`${n(a)} ${['desligou o carrossel', 'ligou o carrossel', 'parou a roda-gigante', 'ligou a roda-gigante'][b]}`, b & 1 ? 'g' : '', 'mao', b === 1 ? 'O barulho chama ele para lá.' : ''); else if (b === 1) Me('Carrossel ligado', 'g', 'escuta', 'O barulho chama ele para lá. Corra para o outro lado.') }
+    if (ty === 'carsoz') { som('alav', .7); G.vs.forEach(v => { if (!v.mon && hyp(v.ctl.x - x, v.ctl.z - z) < 34) v.avisa('O carrossel ligou sozinho', 'r', 'olho', 'Ninguém encostou nele.') }) } if (ty === 'carpara') som('alav', .6, 30, .8);
+    if (ty === 'sentou' && b) { som('assento', .9, 14); if (eu && b > 20) Me('Você está na roda-gigante', 'g', 'olho', 'Lá de cima ele não alcança. Espere chegar embaixo para descer.') }
+    if (ty === 'zilda') { som('zilda', 1.1, 22); if (w.pq) w.pq.fala9 = 6.5; const it = G.S.items[b], nm = it ? it.k === 'chave' ? 'uma chave' : nomeIt9(it) : ''; setTimeout(() => { if (!w.pq) return; (eu ? Me : todos)('Madame Zilda', '', 'olho', it ? `“Vejo ${nm}... ${this.lugarDe(w, G.S, it)}.”` : '“Não falta mais nada. Só falta fugir.”') }, 1500) }
+  },
+  // as doze crianças: só se mostram de longe, quando o carrossel liga sozinho
+  doze(w) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 192; const g = c.getContext('2d'); g.fillStyle = '#030305'; g.beginPath(); g.ellipse(64, 40, 23, 28, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(42, 30); g.quadraticCurveTo(64, -2, 86, 30); g.lineTo(90, 78); g.lineTo(82, 52); g.lineTo(46, 52); g.lineTo(38, 78); g.fill(); g.beginPath(); g.moveTo(50, 62); g.quadraticCurveTo(64, 74, 78, 62); g.lineTo(94, 88); g.lineTo(90, 150); g.lineTo(38, 150); g.lineTo(34, 88); g.fill(); g.fillRect(36, 146, 20, 44); g.fillRect(72, 146, 20, 44); g.fillStyle = 'rgba(226,220,196,.8)'; for (const x of [55, 73]) { g.beginPath(); g.ellipse(x, 42, 2.1, 1.5, 0, 0, 7); g.fill() } const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const o = new THREE.Group, m = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, fog: true }); for (let k = 0; k < 12; k++) { const s = new THREE.Sprite(m); s.scale.set(.76, 1.14, 1); o.add(s) } o.m = m; o.visible = false; w.group.add(o); return o
+  },
+  passo(v, gfx, dt, S, w, a, c, viv) {
+    if (!w.alegria || !S.gi) return; const Q = w.pq, C = Q.car, D = Q.roda, A = w.pqA || [0, 0], ve = Math.abs(A[1]) / GIRO.car, vr = Math.abs(giroDe(S.gi[1], w.pqT ?? S.t)[1]) / GIRO.roda, cam = gfx.cam0 || v.cam.position, cav = Math.abs(a.mt || 0) > 20;
+    // a música toca na velocidade do motor: começa grossa, acerta e vai morrendo
+    if (ve > .03) { Fala.laco('carr', 'carrossel', C.x, C.z, .95 * Math.min(1, ve * 1.6), 40); const l = Fala.lacos.carr; if (l) l.s.playbackRate.value = .30 + .68 * Math.min(1, ve) * (S.gi[0][4] ? .86 : 1) } if (vr > .03) Fala.laco('roda', 'roda_l', D.x, D.z, .55 * Math.min(1, vr), cav ? 60 : 24);
+    { const fan = (S.gi[0][4] || w.ab9) && ve > .12, o = this.cri && this.crW === w ? this.cri : fan ? (this.crW = w, this.cri = this.doze(w)) : null; if (o) { const d = hyp(cam.x - C.x, cam.z - C.z), q = fan && !v.mon ? w.ab9 ? .97 : smooth(7.5, 11, d) * .95 : 0; o.m.opacity += (q - o.m.opacity) * Math.min(1, dt * (q ? .8 : 4)); o.visible = o.m.opacity > .02; if (o.visible) { const an = A[0]; o.children.forEach((s, k) => { const [x, z] = w.lugarCavalo(k, an); s.position.set(x, BRQ.alturaCav(k, an * 3.4) + 1.54, z) }) } } }
+    // lá no alto a neblina fica para baixo e dá para ver o parque inteiro
+    const h = cav ? clamp((v.cam.position.y - 2.5) / 9, 0, 1) : 0; this.alto = lerp(this.alto || 0, h, Math.min(1, dt * 2)); w.pqAlto = this.alto; this.susto(v, gfx, dt, S, w, a, c, viv)
+  },
+  // perto do topo, uma vez por partida: a luz pisca e ele está sentado na cabine do lado
+  susto(v, gfx, dt, S, w, a, c, viv) {
+    const U = this.su9 || (this.su9 = {}); if (U.w !== w) Object.assign(U, { w, t: 0, foi: 0, on: 0 }); if (U.on) { U.t += dt; const m = U.m, t = U.t, ve = t > .28 && t < 2.1, p = w.cabine(U.k, S, w.pqT); gfx.blk = Math.max(gfx.blk || 0, t < .28 || t > 2.05 && t < 2.35 ? .2 : 0); if (ve) { const g = m.g; U.pos = { x: p[0] + Math.sign(p[0] - c.x) * .24, y: p[1] + BRINQ.roda.piso - .58, z: p[2], ry: yawTo(c.x - p[0], c.z - p[2]) } } else U.pos = null; if (t > 2.5 || !viv || !a.mt) { U.on = 0; U.pos = null } return }
+    if (U.foi || !viv || v.mon || gfx.calmo || !((a.mt || 0) > 20) || S.t < 40) return; const i = a.mt - 21, an = (giroDe(S.gi[1], w.pqT ?? S.t)[0] + i / BRINQ.roda.n * Math.PI * 2) % (Math.PI * 2), e = angDiff(an, Math.PI / 2); if (Math.abs(e) > .16 || giroDe(S.gi[1], S.t)[1] < .05) return; const M = [...gfx.models.values()].find(m => m.a.k === 'm' && m.a.mi === 3 && !m.a.st && hyp(m.x - c.x, m.z - c.z) > 11); if (!M) return; U.foi = 1; U.on = 1; U.t = 0; U.m = M; const d = Math.abs(angDiff(c.yaw, -Math.PI / 2)), lx = d < .9 ? 1 : d > Math.PI - .9 ? -1 : Math.sign(c.x - w.cabine(i, S, w.pqT)[0]) || -1; U.k = (i - lx + BRINQ.roda.n) % BRINQ.roda.n; /* do lado que você olha, ou do lado do seu banco */ Som.toca('presenca', 1); setTimeout(() => Som.toca('risada9', .9), 420)
+  },
+};

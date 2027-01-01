@@ -1,0 +1,28 @@
+// Missões do dia (três por dia, mudam à meia-noite) e desafios que valem uma vez só. Pagam em dinheiro da lojinha.
+const MISSOES = [
+  { id: 'fuga', t: 'Fuja uma vez', n: 1, p: 40, e: 'fuga' }, { id: 'ger', t: 'Ligue 4 geradores', n: 4, p: 20, e: 'ger' }, { id: 'grana', t: 'Ache 80 reais nas partidas', n: 80, p: 25, e: 'grana' },
+  { id: 'come', t: 'Coma 4 vezes', n: 4, p: 15, e: 'come' }, { id: 'esc', t: 'Se esconda 6 vezes', n: 6, p: 15, e: 'esc' }, { id: 'doc', t: 'Leia 5 papéis', n: 5, p: 20, e: 'doc' },
+  { id: 'fone', t: 'Atenda 3 ligações', n: 3, p: 25, e: 'fone' }, { id: 'cofre', t: 'Abra um cofre', n: 1, p: 45, e: 'cofre' }, { id: 'fita', t: 'Escute 2 fitas', n: 2, p: 15, e: 'fita' },
+  { id: 'apa', t: 'Ligue 4 rádios ou TVs', n: 4, p: 15, e: 'apa' }, { id: 'poco', t: 'Desça no poço', n: 1, p: 25, e: 'poco' }, { id: 'perde', t: 'Faça o bicho perder você de vista 3 vezes', n: 3, p: 30, e: 'perdeu' },
+  { id: 'tra', t: 'Abra 3 lugares trancados', n: 3, p: 20, e: 'tra' }, { id: 'vivo', t: 'Fique 8 minutos vivo na mesma partida', n: 1, p: 20, e: 'vivo' }, { id: 'dif', t: 'Fuja no Difícil', n: 1, p: 70, e: 'fugad' },
+  { id: 'ar', t: 'Prenda o ar 4 vezes no esconderijo', n: 4, p: 15, e: 'ar' }, { id: 'on', t: 'Jogue uma partida online', n: 1, p: 20, e: 'online' }, { id: 'peca', t: 'Coloque 3 peças no carro', n: 3, p: 25, e: 'peca' }, { id: 'pc', t: 'Use 2 computadores', n: 2, p: 15, e: 'pc' }, { id: 'rojao', t: 'Engane o bicho com 2 rojões', n: 2, p: 25, e: 'rojao' },
+], DESAFIOS = [
+  { id: 'vida', t: 'Sem um arranhão', x: 'Fuja sem perder nenhuma vida.', p: 120 }, { id: 'sino', t: 'Antes do sino', x: 'Fuja antes da uma da manhã.', p: 150 }, { id: 'luz', t: 'No breu', x: 'Fuja usando menos de 2 minutos de lanterna.', p: 160 },
+  { id: 'saidas', t: 'Quatro saídas', x: 'Fuja pelo portão, de carro, pela cerca e pelo túnel.', p: 200, n: 4 }, { id: 'heli', t: 'Carona do céu', x: 'Fuja de helicóptero.', p: 180 }, { id: 'pes', t: 'Pesadelo', x: 'Fuja no Difícil.', p: 150 }, { id: 'arq', t: 'Arquivo morto', x: 'Leia os 18 papéis dos três lugares.', p: 200, n: 18 },
+  { id: 'arr', t: 'Arrombador', x: 'Abra 5 cofres.', p: 150, n: 5 }, { id: 'fan', t: 'Fantasma', x: 'Fuja sem ser visto nenhuma vez.', p: 250 }, { id: 'todos', t: 'Ninguém fica', x: 'Fuja com todos os amigos no online.', p: 150 }, { id: 'fim', t: 'Fim da história', x: 'Vença os sete capítulos.', p: 300, n: 7 },
+];
+const Missoes = {
+  C: null, salvar: null, diz: null,
+  hoje() { const d = new Date; return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() },
+  // as três de hoje saem da data: todo mundo tem as mesmas
+  dia() { const C = this.C, h = this.hoje(); if (C.mis?.dia !== h) { let s = 7; for (const c of h) s = s * 31 + c.charCodeAt() | 0; const r = rng(s), L = MISSOES.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1));[L[i], L[j]] = [L[j], L[i]] } const q = [L.find(m => m.p >= 25), ...L.filter(m => m.p < 25).slice(0, 2)]; C.mis = { dia: h, q: q.map(m => m.id), n: {}, ok: {} }; this.salvar() } return C.mis.q.map(id => MISSOES.find(m => m.id === id)).filter(Boolean) },
+  conta(e, n = 1) { for (const m of this.dia()) { if (m.e !== e || this.C.mis.ok[m.id]) continue; const v = this.C.mis.n[m.id] = Math.min(m.n, (this.C.mis.n[m.id] || 0) + n); if (v >= m.n) { this.C.mis.ok[m.id] = 1; this.C.grana += m.p; this.diz?.('Missão do dia feita', `${m.t}. Mais ${m.p} reais na lojinha.`) } this.salvar() } },
+  desafio(id, v) { const C = this.C, d = DESAFIOS.find(d => d.id === id); C.des = C.des || {}; if (!d || C.des[id] === 1) return; if (d.n) { C.dn = C.dn || {}; C.dn[id] = Math.max(C.dn[id] || 0, v | 0); if (C.dn[id] < d.n) { this.salvar(); return } } C.des[id] = 1; C.grana += d.p; this.salvar(); this.diz?.('Desafio: ' + d.t, `${d.x} Mais ${d.p} reais na lojinha.`) },
+  // conjunto guardado: papéis lidos e saídas usadas
+  junta(id, v) { const C = this.C; C.cj = C.cj || {}; const L = C.cj[id] = C.cj[id] || []; if (!L.includes(v)) { L.push(v); this.salvar() } this.desafio(id, L.length) },
+  faltam() { const L = this.dia(); return L.filter(m => !this.C.mis.ok[m.id]).length },
+  pinta(e1, e2, e3, moeda) {
+    const C = this.C, L = this.dia(), a = new Date, m = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1) - a, h = m / 36e5 | 0; e1.innerHTML = L.map(q => { const v = C.mis.ok[q.id] ? q.n : C.mis.n[q.id] || 0; return `<div class="mis${C.mis.ok[q.id] ? ' ok' : ''}"><b>${q.t}</b><span class="preco">${moeda}${q.p}</span><i style="--p:${v / q.n * 100}%"></i><small>${C.mis.ok[q.id] ? 'Feita' : `${v} de ${q.n}`}</small></div>` }).join('');
+    e2.textContent = `Missões novas em ${h ? h + ' h' : ''} ${(m / 6e4 | 0) % 60} min.`; e3.innerHTML = DESAFIOS.map(d => { const ok = C.des?.[d.id] === 1, v = Math.min(d.n || 1, d.n ? C.dn?.[d.id] || 0 : 0); return `<div class="mis${ok ? ' ok' : ''}"><b>${d.t}<span>${d.x}</span></b><span class="preco">${moeda}${d.p}</span>${d.n ? `<i style="--p:${(ok ? 1 : v / d.n) * 100}%"></i>` : ''}<small>${ok ? 'Feito' : d.n ? `${v} de ${d.n}` : ''}</small></div>` }).join('');
+  },
+};
