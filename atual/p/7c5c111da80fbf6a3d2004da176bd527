@@ -1,0 +1,135 @@
+// Um amigo vira o bicho: as regras de quem caça, as garras na tela, o que ele escuta, o cartão do começo e a voz de monstro.
+const CACA = {
+  solta: [20, 20, 14],        // segundos que os outros ganham para se espalhar
+  v: [3.6, 3.85, 4.35],       // passo dele; quem corre faz 4,65, mas cansa
+  cd: [15, 20, 9, 12],        // espera do poder de cada bicho
+  olha: [4, 3.4, 2.4],        // olhar para a Noiva segura ela só esse tempo
+  livre: 5.5,                 // depois ela anda solta por esse tempo
+  come: [3.4, 3, 2]           // parado depois de pegar alguém
+};
+// o que dizer no cartão do começo: [ícone, tecla no computador, texto]
+const MODO_BICHO = [
+  [['garra', 'at', 'pega quem estiver na sua frente.'], ['grito', 'ab', 'grita e apaga as lanternas de quem está perto.'], ['olho', '', 'Se olharem para você, você trava. Aguente 3 segundos que você se solta.']],
+  [['garra', 'at', 'pega quem estiver na sua frente.'], ['escuta', 'ab', 'escuta todo mundo por 5 segundos, até atrás da parede.'], ['olho', '', 'Você quase não enxerga. Vá atrás das ondas de som.']],
+  [['garra', 'at', 'pega quem estiver na sua frente.'], ['bote', 'ab', 'dá um bote rápido para a frente.'], ['teto', 'cr', 'sobe no teto e anda sem fazer barulho.']],
+  [['garra', 'at', 'pega quem estiver na sua frente.'], ['caixinha', 'ab', 'deixa uma caixinha de música no chão.'], ['olho', '', 'Quem passar correndo por uma caixinha faz ela tocar, e você fica sabendo.']],
+];
+// o que cada um enxerga no escuro: [claridade, névoa]. O Comprido é cego: vê quase nada e segue o som
+const VISAO9 = [[.50, .95], [.24, 3.2], [.50, .95], [.50, .95], [.5, 1]];
+const HABI = ['grito', 'escuta', 'bote', 'caixinha'];
+
+// ---------- regras (só no aparelho do anfitrião) ----------
+Object.assign(Sim.prototype, {
+  // a garra: pega quem estiver perto e na frente
+  garra(a) {
+    const S = this.S, w = this.w, T = a.T; if (T.stun || T.atk || S.t < S.sol || a.hd >= 0) return; T.atk = 1; this.ev('golpe', a.x, a.z, a.id); let v = null, bd = T.para ? 1.35 : T.boost ? 2.5 : 2.15;
+    for (const b of S.acts) if (b.k === 's' && !b.st && b.hd < 0 && !(b.lg && b.el > .12)) { const d = dist(a, b); if (d < bd && (d < .8 || Math.abs(angDiff(yawTo(b.x - a.x, b.z - a.z), a.yaw)) < 1) && w.see(a.x, a.z, b.x, b.z) && !this.safe(b) && !(b.T.inv > 2)) { v = b; bd = d } } if (v) this.cap(v, a)
+  },
+  // viu alguém de perto: o coração do outro dispara, igual com o bicho do jogo
+  sente(m) {
+    const S = this.S, T = m.T; if (T.stun || S.t < S.sol) return; let b = null, bd = 12; for (const s of S.acts) if (s.k === 's' && !s.st && s.hd < 0 && !s.lg && !s.T.inv) { const d = dist(m, s); if (d < bd && Math.abs(angDiff(yawTo(s.x - m.x, s.z - m.z), m.yaw)) < .95 && this.w.see(m.x, m.z, s.x, s.z)) { b = s; bd = d } }
+    if (!b) return; if (!T.caca && S.t > (m._viu || 0)) { m._viu = S.t + 14; this.ev('viu', m.x, m.z, m.id, b.id) } T.caca = 1.6
+  },
+  // a Noiva trava quando olham para ela, mas uma hora ela se solta
+  olhada(m, dt) {
+    const S = this.S, T = m.T; if (S.t < S.sol || T.livre) { m.gz = 0; return } if (!this.vigiada(m)) { m.gz = Math.max(0, (m.gz || 0) - dt * .8); return } m.gz = (m.gz || 0) + dt; if (m.gz < CACA.olha[this.cfg.dif]) { T.para = .12; return }
+    m.gz = 0; T.para = 0; T.livre = CACA.livre; this.ev('solta9', m.x, m.z, m.id); for (const b of S.acts) if (b.k === 's' && !b.st && dist(m, b) < 14) b.T.apag = Math.max(b.T.apag, .7)
+  },
+  // passo, porta, conversa: o que chega no ouvido dele vira uma onda na tela
+  escutaGente(m) {
+    const S = this.S, w = this.w; if (m.T.stun || S.t < S.sol || S.t < (m._som || 0)) return; const K = m.mi === 1 ? 1.9 : 1.15; let q = null, qd = 99;
+    for (const [x, z, r, id] of this.noise) { const d = hyp(x - m.x, z - m.z); if (d > r * K || d < 2.5 || d >= qd) continue; const b = this.act(id); if (!b || b.k !== 's' || m.mi !== 1 && d < 9 && w.see(m.x, m.z, x, z) && Math.abs(angDiff(yawTo(x - m.x, z - m.z), m.yaw)) < .7) continue; q = [x, z, r]; qd = d }
+    if (q) { m._som = S.t + .7; this.ev('som9', q[0], q[1], m.id, q[2] > 8 ? 1 : 0) }
+  },
+  // barulho grande (gerador, vidro, telefone, caixinha): ele fica sabendo de longe
+  sopra(x, z, f, r = 99) { const S = this.S; for (const m of S.acts) if (m.k === 'm' && m.hu && !m.st && S.t > (m._al || 0) && hyp(m.x - x, m.z - z) < r) { m._al = S.t + 1.6; this.ev('som9', x, z, m.id, f) } },
+  // rosnar só para assustar
+  urra(a) { if (a.T.grito > 0 || a.T.stun || this.S.t < this.S.sol) return; a.T.grito = 9; this.ev('urro', a.x, a.z, a.id, a.mi) }
+});
+
+// ---------- as garras em primeira pessoa ----------
+// só os braços do próprio bicho, presos na câmera: ficam baixos ao andar, sobem quando tem alguém por perto e agarram no ataque
+const GARRA = [ // por bicho: do olho até o pé do corpo, recuo, largura das mãos, altura, alcance
+  { y: 1.66, z: .12, x: 1, h: 0, d: 1 }, { y: 2.02, z: .10, x: 1.12, h: -.02, d: 1.15 }, { y: 1.02, z: -.06, x: 1.05, h: -.01, d: .95 }, { y: 1.80, z: .14, x: 1.08, h: 0, d: 1.02 }
+];
+// fica só com os braços: cada triângulo entra se os três pontos dele mexem com osso de braço
+function soBracos(g) {
+  g.traverse(o => {
+    if (!o.isMesh) return; const G = o.geometry, sk = o.skeleton, I = G.attributes.skinIndex, P = G.attributes.skinWeight; if (!sk || !I) { o.visible = false; return } const k = 'bra9', pr = G.userData[k]; if (pr) { o.geometry = pr; o.visible = pr.index.count > 0; return }
+    const b = sk.bones.map(q => /UpperArm|Forearm|Hand|Finger/.test(q.name) ? /UpperArm/.test(q.name) ? .8 : 1 : 0), n = I.count, v = new Uint8Array(n), w = [P.getX, P.getY, P.getZ, P.getW], j = [I.getX, I.getY, I.getZ, I.getW]; for (let i = 0; i < n; i++) { let s = 0, t = 0; for (let c = 0; c < 4; c++) { const p = w[c].call(P, i); t += p; s += p * b[j[c].call(I, i)] } v[i] = s > .55 * (t || 1) ? 1 : 0 }
+    const X = G.index, m = X ? X.count : n, L = []; for (let i = 0; i < m; i += 3) { const a = X ? X.getX(i) : i, c = X ? X.getX(i + 1) : i + 1, d = X ? X.getX(i + 2) : i + 2; if (v[a] && v[c] && v[d]) L.push(a, c, d) }
+    const N = new THREE.BufferGeometry; for (const q in G.attributes) N.setAttribute(q, G.attributes[q]); N.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(L), 1)); N.boundingSphere = new THREE.Sphere(new THREE.Vector3, 9); N.userData.fixo = true; G.userData[k] = N; o.geometry = N; o.visible = L.length > 0
+  })
+}
+const _pg = new THREE.Vector3, _mis = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+class Garras {
+  constructor(mi) {
+    this.mi = mi; const m = this.m = makeMonster(mi), g = this.g = new THREE.Group; g.add(m.g); g.visible = false; m.g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = false } }); soBracos(m.g);
+    this.B = ['R', 'L'].map(q => ['UpperArm', 'Forearm', 'Hand', 'Finger2'].map(n => m.g.getObjectByName(`Bip01_${q}_${n}`))); this.k = 0; this.at = 9; this.fe = 0; this.sx = 0; this.lado = 0; this.sp = 0; this.bt = 0; this.us = 0; this.to = 0
+  }
+  ataca() { if (this.at > .45) { this.at = 0; this.lado = 1 - this.lado } }
+  pegou() { this.fe = 1 }
+  passo(dt, q) {
+    const G = GARRA[this.mi], m = this.m, g = this.g, e = (v, a, r) => v + (a - v) * Math.min(1, dt * r), t = q.t; if (q.para && this.at > .5 && !this.fe) return; this.at += dt; this.fe = Math.max(0, this.fe - dt / 1.7); this.sp = e(this.sp, q.sp, 8); this.k = e(this.k, q.perto ? 1 : 0, 5); this.bt = e(this.bt, q.bote ? 1 : 0, 9); this.us = e(this.us, q.usa ? 1 : 0, 9); this.to = e(this.to, q.tonto && !this.fe ? 1 : 0, 6); this.sx = e(this.sx, q.vx || 0, 7);
+    const am = Math.min(1, this.sp / 3.6), b = q.bob * 2.05, cost = this.mi === 2; m.g.position.set(0, -G.y, G.z); g.rotation.x = 0; m.anim(dt, { sp: cost ? this.sp : 0, ch: false, br: 0, ergue: cost ? .30 : undefined, teto: 0 }); g.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) {
+      const B = this.B[i], s = i ? -1 : 1; if (!B[3]) continue; const ba = Math.sin(b + (i ? Math.PI : 0)), A = clamp((this.at - (i === this.lado ? 0 : .045)) / .46, 0, 1);
+      let p = _mis([.265, -.335 + ba * .018 * am, -.47 - ba * .035 * am], [.205, -.232 + ba * .014 * am + Math.sin(t * 1.7 + i) * .006, -.52 - ba * .03 * am], this.k), f = _mis([-.10, .10, -1], [-.14, .02, -1], this.k);
+      if (this.bt > .01) { p = _mis(p, [.15, -.13, -.70], this.bt); f = _mis(f, [-.05, .12, -1], this.bt) }
+      if (this.us > .01) { const v = Math.max(0, Math.sin(t * 10 + i * Math.PI)); p = _mis(p, [.13, -.08 + v * .11, -.58 + v * .10], this.us); f = _mis(f, [0, .8, -.6 + v * .3], this.us) }
+      if (this.to > .01) { p = _mis(p, [.33 + Math.sin(t * 2.1 + i) * .03, -.27 + Math.sin(t * 2.7 + i * 2) * .035, -.42], this.to); f = _mis(f, [-.15, -.65, -.75], this.to) }
+      if (A < 1) { const c = i === this.lado ? 1 : .72, u = suave1(0, .26, A), v = suave1(.26, .50, A), z = 1 - suave1(.62, 1, A); let P2 = _mis(p, [.38 * c + .04, .13 * c, -.34], u), F2 = _mis(f, [-.10, .85, -.55], u); P2 = _mis(P2, [.055, -.115, -.74], v); F2 = _mis(F2, [-.38, -.42, -.85], v); p = _mis(p, P2, z); f = _mis(f, F2, z) }
+      if (this.fe > 0) { const k = Math.min(1, this.fe * 2.5), r = Math.sin(t * 23 + i * 2.1) * .016 + Math.sin(t * 37 + i) * .008; p = _mis(p, [.115 + r, -.135 + r * .8, -.50 + Math.sin(t * 9) * .02], k); f = _mis(f, [-.45, -.12 + r * 5, -.9], k) }
+      _pg.set(s * (p[0] * G.x) - this.sx * .010, p[1] + G.h, p[2] * G.d); m.raiz.worldToLocal(_pg); alcanca(B[0], B[1], B[2], m.raiz, _pg.x, _pg.y, _pg.z, s * .85, -.75, .15, 1); mira(B[2], B[3], m.raiz, s * f[0], f[1], f[2], .92)
+    }
+  }
+}
+
+// os avisos da turma, do ponto de vista de quem caça. O que eles acham pelo caminho ele não fica sabendo
+const AVISO9 = [[/^O portão abriu/, 'r', 'Eles vão sair por lá. Corra!'], [/^O carro ligou/, 'r', 'Vão fugir de carro. Corra até ele!'], [/^A cerca foi cortada/, 'r', 'Tem um buraco na cerca. Vigie.'], [/gerador(es)? ligados?/, 'r', 'Com os três ligados o portão funciona.'], [/^Um gerador parou/, 'g', 'Alguém vai ter que voltar lá.'], [/^O motor não pegou/, 'g', 'Tem gente no carro agora.'], [/^Uma passagem secreta/, 'r', 'Alguém abriu o alçapão.'], [/ jogou um rojão/, '', 'É isca. Eles estão do outro lado.'], [/ ficou no breu/, 'g', 'Menos um.'], [/ escapou$/, 'r', 'Esse você perdeu.'], [/ chegou$/, 'g', 'Agora são dois caçando.'], [/^Feliz /, '', 'O barulho esconde os passos deles por um minuto.'], [/^A corrente caiu| no motor$| no lugar$|^Tábua|^Tábuas/, 'r', 'Eles estão perto de sair.'], [/^A corda está amarrada/, '', 'Vão descer no poço. Lá você não alcança.']];
+const avisoBicho = x => { const t = String(x[0]); if (/ achou | soltou |^Chave|^Cartão|^O cofre|destrancada$/.test(t)) return null; const q = AVISO9.find(q => q[0].test(t)); return q ? [t, q[1], x[2], q[2]] : x };
+
+// ---------- o que muda na tela de quem caça ----------
+const BICHO9 = {
+  // chamada a cada quadro pela câmera
+  garras(dt, t, a, c, S) {
+    const L = gfx9().garL || (gfx9().garL = {}), g = this.gar = L[a.mi] || (L[a.mi] = new Garras(a.mi)); if (!gfx9().vmS) gfx9().viewModel(0, 0); if (g.g.parent !== gfx9().vmS) { gfx9().vmS.add(g.g); Cel.enxuga(g.g, this.grafB) }
+    if (c.at !== this._gat) { if (this._gat !== undefined && !(a.fx & FX.stun) && S.t >= S.sol) { g.ataca(); this.gaT = 1; Som.toca('pano' + (1 + Math.random() * 2 | 0), .6, 0, .7); if (a.mi === 2) c.cr = false } this._gat = c.at } this.gaT = Math.max(0, (this.gaT || 0) - dt);
+    g.passo(dt, { t, sp: hyp(c.vx, c.vz), perto: a.fx & (FX.chase | FX.boost) || c.bits & 1, bote: a.fx & FX.boost, usa: a.pr > 0 && c.bits & 8, tonto: a.fx & FX.stun, para: a.fx & FX.para, pit: c.pit, bob: c.bob, vx: clamp(angDiff(c.yaw, this._gy ?? c.yaw) / Math.max(dt, .004), -6, 6), vy: 0 }); this._gy = c.yaw
+  },
+  // altura dos olhos: agachado anda baixo; o Costurado sobe no teto
+  olhoBicho(a, c) { const h = MONS[a.mi].h; return a.mi === 2 && a.fx & FX.teto ? 2.46 : c.bits & 2 && a.mi !== 2 ? h * .74 : h },
+  cartao(S, a) {
+    let e = this.eCb; if (!e) { e = this.eCb = document.createElement('div'); e.className = 'cbicho'; const q = MONS[a.mi], dedo = document.body.classList.contains('dedo'), nome = { at: dedo ? 'O botão grande' : 'Clique', ab: dedo ? 'O botão de cima' : 'Q', cr: dedo ? 'O botão de agachar' : 'C' }; e.innerHTML = `<i></i><div><span>Hoje o bicho é você</span><b></b><ul>${MODO_BICHO[a.mi].map(l => `<li>${IC9(l[0])}<p>${l[1] ? `<em>${nome[l[1]]}</em> ` : ''}${l[2]}</p></li>`).join('')}</ul><div class="cb-t"><u></u><s></s></div></div>`; e.querySelector('b').textContent = q.nome; const f = foto9('m' + a.mi); if (f) e.firstChild.style.backgroundImage = f; this.el.append(e); e._n = e.querySelector('.cb-t u'); e._b = e.querySelector('.cb-t s') }
+    const f = S.sol - S.t; if (f <= 0 || this.ab) { if (!this.ab && !e._s) { e._s = 1; e.classList.add('sai'); setTimeout(() => e.remove(), 900); this.soltou9 = 2.4; Som.rosna(a.mi, this.ctl.x, this.ctl.z, true); this.sh = .5 } e.style.visibility = this.ab ? 'hidden' : ''; return } e.style.visibility = ''; this.set(e._n, `Solto em ${Math.ceil(f)}`); e._b.style.setProperty('--p', `${clamp(1 - f / CACA.solta[this.P.cfg.dif], 0, 1) * 100}%`)
+  },
+  // ondas de som na direção do barulho
+  ouviu9(x, z, f) { const L = this.sons9 || (this.sons9 = []); const q = L.find(q => hyp(q.x - x, q.z - z) < 2.2); if (q) { q.x = x; q.z = z; q.t = 0; q.f = Math.max(q.f, f) } else L.push({ x, z, f, t: 0 }); if (L.length > 6) L.shift(); if (f > 1) Som.toca('presenca', .35) },
+  ouvidos(dt, c) {
+    const L = this.sons9 || (this.sons9 = []), P = this.eOv || (this.eOv = []), v = new THREE.Vector3, W9 = this.w, H9 = this.h; for (const q of L) q.t += dt; for (let i = L.length - 1; i >= 0; i--) if (L[i].t > [1.9, 2.8, 7][L[i].f]) L.splice(i, 1); const some = this.scare > 0 || this.ab || this.cena, PO = [];
+    for (let i = 0; i < Math.max(L.length, P.length); i++) {
+      const q = some ? null : L[i]; let e = P[i]; if (!q) { if (e) e.hidden = true; continue } if (!e) { e = P[i] = document.createElement('div'); e.innerHTML = `<i></i><i></i><i></i>${IC9('escuta')}<span></span>`; this.el.append(e) }
+      v.set(q.x, 1.1, q.z).project(this.cam); let x = v.x, y = v.y, fora = v.z > 1 || Math.abs(x) > .86; if (v.z > 1) x = v.x > 0 ? -.9 : .9; x = clamp(x, -.86, .86); y = clamp(fora ? clamp(y, -.3, .3) : y, -.55, .62); for (let n = 0; n < 5 && PO.some(k => Math.abs(k[0] - x) < .08 && Math.abs(k[1] - y) < .15); n++) y -= .15; PO.push([x, y]); const d = hyp(q.x - c.x, q.z - c.z), D = [1.9, 2.8, 7][q.f]; e.hidden = false; const k = 'ouvi f' + q.f + (fora ? ' lado' : ''); if (e.className !== k) e.className = k; e.style.opacity = clamp((D - q.t) / .5, 0, 1) * clamp(q.t / .12, 0, 1); e.style.transform = `translate(${((x + 1) / 2 * W9).toFixed(1)}px,${((1 - y) / 2 * H9).toFixed(1)}px)`; this.set(e.lastChild, `${d | 0} m`)
+    }
+  },
+  hudBicho(S, w, a, c, dt, viv) {
+    if (!this._mp9) { this._mp9 = 1; c.exp?.fill(1) } if (viv) this.cartao(S, a); this.ouvidos(dt, c); this.soltou9 = Math.max(0, (this.soltou9 || 0) - dt); this.peg9 = Math.max(0, (this.peg9 || 0) - dt);
+    let e = this.eAt; if (!e) { const ic = this.eH.querySelector('svg'); if (ic) ic.outerHTML = IC9(HABI[a.mi]); e = this.eAt = document.createElement('div'); e.className = 'hab ata'; e.innerHTML = `<b><s></s>${IC9('garra')}<u></u></b><kbd>${document.body.classList.contains('dedo') ? '' : 'Clique'}</kbd><span>Atacar</span>`; this.el.append(e) }
+    e.hidden = !viv || this.ab || S.t < S.sol; if (S.t < S.sol) this.eH.hidden = true; e.firstChild.style.setProperty('--p', `${clamp(1 - (this.gaT || 0), 0, 1) * 100}%`); e.classList.toggle('off', this.gaT > 0)
+  }
+};
+const IC9 = k => (window.__breu?.IC || {})[k] || '', foto9 = k => window.__breu?.Foto?.c[k] || '';
+
+// ---------- a voz de monstro ----------
+// dois atrasos que escorregam, um entrando enquanto o outro sai: a voz desce sem ficar mais lenta
+const VozBicho = {
+  T: .11, rampa(c) { if (this.r && this.c === c) return this.r; this.c = c; const n = Math.round(c.sampleRate * this.T), a = c.createBuffer(1, n, c.sampleRate), b = c.createBuffer(1, n, c.sampleRate), A = a.getChannelData(0), B = b.getChannelData(0); for (let i = 0; i < n; i++) { A[i] = i / n; B[i] = Math.sin(Math.PI * i / n) } return this.r = [a, b] },
+  // entra: nó de onde vem a voz; k: quanto desce (0,68 é bem grave). Devolve { saida, para }
+  liga(c, entra, k = .68) {
+    const [rA, rB] = this.rampa(c), fim = c.createGain(), nos = [], src = [], t0 = c.currentTime + .02; for (let i = 0; i < 2; i++) { const d = c.createDelay(.3), g = c.createGain(), s = c.createBufferSource(), e = c.createBufferSource(), a = c.createGain(); s.buffer = rA; e.buffer = rB; s.loop = e.loop = true; a.gain.value = this.T * (1 - k); d.delayTime.value = .004; g.gain.value = 0; s.connect(a); a.connect(d.delayTime); e.connect(g.gain); entra.connect(d); d.connect(g); g.connect(fim); const at = t0 + i * this.T / 2; s.start(at); e.start(at); src.push(s, e); nos.push(d, g, a) }
+    // rouquidão e um sopro de caverna
+    const x = c.createWaveShaper(), cv = new Float32Array(257); for (let i = 0; i < 257; i++) { const v = i / 128 - 1; cv[i] = Math.tanh(v * 3.2) * .82 } x.curve = cv; const lp = c.createBiquadFilter(), gr = c.createBiquadFilter(), sai = c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 2600; gr.type = 'lowshelf'; gr.frequency.value = 220; gr.gain.value = 7; sai.gain.value = .95; fim.connect(x); x.connect(gr); gr.connect(lp); lp.connect(sai); nos.push(fim, x, gr, lp);
+    return { saida: sai, para() { for (const s of src) try { s.stop() } catch { } for (const q of nos) q.disconnect(); sai.disconnect() } }
+  }
+};
+Voz.monstro = function (id, on) { const q = this.L.get(id); if (!q?.ok || !!q.mb === !!on) return; if (on) { q.mb = VozBicho.liga(Som.c, q.m); try { q.m.disconnect(q.lp) } catch { } q.mb.saida.connect(q.lp) } else { q.mb.para(); q.mb = null; q.m.connect(q.lp) } };

@@ -1,0 +1,38 @@
+// Camisa do time: cada um escolhe a cor e o número. A roupa é repintada na hora, em cima das dobras de verdade do pano.
+// a listra clara, b listra escura, c frisos, t número e nome, m cor no mapa e nos nomes
+const CAMISAS = [
+  { n: 'Preta e branca', a: '#dcdcda', b: '#1b1b1c', c: '#cf2d12', t: '#ececea', m: '#e9e2d0' }, { n: 'Vermelha', a: '#c41f1b', b: '#191415', c: '#efe6d2', t: '#f4efe2', m: '#ff5f4c' },
+  { n: 'Azul', a: '#2253c4', b: '#111834', c: '#f0ead8', t: '#f4efe2', m: '#5f97ff' }, { n: 'Verde', a: '#1e8a43', b: '#0d2717', c: '#f0ead8', t: '#f4efe2', m: '#58d080' },
+  { n: 'Amarela', a: '#e2b81c', b: '#1a5230', c: '#20429a', t: '#f0c92e', m: '#ffd63d' }, { n: 'Roxa', a: '#6f33b2', b: '#1a1124', c: '#e5bf4a', t: '#f0d27a', m: '#bb8dff' },
+  { n: 'Laranja', a: '#dc6a16', b: '#1a1411', c: '#f3ead8', t: '#f6efe0', m: '#ff9c48' }, { n: 'Rosa', a: '#da6a99', b: '#36172c', c: '#fbe9ef', t: '#fbe9ef', m: '#ff96c2' },
+  { n: 'Celeste', a: '#7abfe6', b: '#1e3649', c: '#f6f6f4', t: '#f6f6f4', m: '#8fd8ff' }, { n: 'Grená', a: '#7a1428', b: '#280a11', c: '#d9b45a', t: '#e7c877', m: '#da5a74' },
+  { n: 'Branca', a: '#e6e6e3', b: '#bfc4cb', c: '#2253c4', t: '#1b2747', m: '#ffffff' }, { n: 'Preta', a: '#2b2d32', b: '#131316', c: '#b8924a', t: '#dcb85e', m: '#a8a8b6' }];
+const Camisa = {
+  M: new Map, minha: { cs: 10, nome: '' }, pl: null,
+  // cs = cor * 100 + número
+  limpa(cs) { cs |= 0; return cs >= 0 && cs < CAMISAS.length * 100 ? cs : 10 }, de(cs) { return CAMISAS[this.limpa(cs) / 100 | 0] }, num(cs) { return this.limpa(cs) % 100 }, cor(cs) { return this.de(cs).m },
+  // bots: cada um com a sua, sempre a mesma para todo mundo ver igual
+  bot(i) { return [307, 502, 611, 209, 904, 103, 801, 1106][i % 8] },
+  base() { let b = null; A3.g['c' + SO]?.scene.traverse(o => { if (o.isMesh && /body/.test(o.material?.name || '')) b = o.material }); return b },
+  prepara() {
+    if (this.pl) return true; const b = this.base(), im = b?.map?.image, mp = A3.tx.camisa; if (!im || !mp) return false; const N = this.N = Math.min(im.width, typeof CEL !== 'undefined' && CEL ? 512 : A3.leve ? 768 : 1024), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = N * 3; c.height = N; x.drawImage(mp, 0, 0, N * 3, N); const d = x.getImageData(0, 0, N * 3, N).data, P = [0, 1, 2].map(() => new Uint8Array(N * N)); for (let y = 0; y < N; y++) for (let k = 0; k < 3; k++) for (let X = 0; X < N; X++) P[k][y * N + X] = d[(y * N * 3 + k * N + X) * 4]; c.width = N; x.drawImage(im, 0, 0, N, N); this.fu = x.getImageData(0, 0, N, N); this.pl = P; return true
+  },
+  // estampa: número e nome (vermelho), escudo escrito no peito (verde)
+  letras(cs, nome) {
+    const N = this.N, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }), n = String(this.num(cs)), F = '"Barlow Condensed","Arial Narrow",Impact,sans-serif'; x.scale(N / 1536, N / 1536); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const poe = (t, X, Y, tam, peso, mx, cor, gira, br = 0) => { x.save(); x.translate(X, Y); if (gira) x.rotate(gira); x.font = `${peso} ${tam}px ${F}`; const l = x.measureText(t).width + br; if (l > mx) x.scale(mx / l, 1); x.fillStyle = x.strokeStyle = cor; if (br) { x.lineWidth = br; x.strokeText(t, 0, 0) } x.fillText(t, 0, 0); x.restore() };
+    poe(n, 768, 432, 318, 700, 232, '#f00', Math.PI, 13); const nm = (nome || '').toUpperCase().normalize('NFC').slice(0, 14); if (nm) poe(nm, 768, 598, 74, 700, 236, '#f00', Math.PI, 2.5); poe(n, 262, 252, 84, 700, 70, '#f00', 0, 3); poe('COLÉGIO', 768, 948, 27, 600, 190, '#0f0'); poe('SANTA ZILDA', 768, 990, 52, 700, 196, '#0f0', 0, 1.5); return x.getImageData(0, 0, N, N).data
+  },
+  pinta(cs, nome) {
+    if (!this.prepara()) return null; const N = this.N, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = new ImageData(new Uint8ClampedArray(this.fu.data), N, N), D = im.data, [R, G, B] = this.pl, E = this.letras(cs, nome), K = this.de(cs), h = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)), a = h(K.a), b = h(K.b), v = h(K.c), t = h(K.t);
+    for (let i = 0, j = 0; i < N * N; i++, j += 4) { const g = G[i]; if (g < 14) continue; const s = Math.min(1.36, g / 170), q = R[i] / 255, f = B[i] / 255, n = E[j] / 255 * (E[j + 3] / 255), e = E[j + 1] / 255 * (E[j + 3] / 255), w = Math.min(1, (g - 14) / 10); for (let k = 0; k < 3; k++) { let z = b[k] + (a[k] - b[k]) * q; z += (v[k] - z) * f; if (n) z += (t[k] - z) * n; if (e) z += (v[k] - z) * e; D[j + k] += (z * s - D[j + k]) * w } }
+    x.putImageData(im, 0, 0); return c
+  },
+  mat(cs, nome) {
+    cs = this.limpa(cs); const k = cs + '|' + (nome || ''); let m = this.M.get(k); if (m) return m; const b = this.base(), cv = b && this.pinta(cs, nome); if (!cv) return null; const t = new THREE.CanvasTexture(cv), o = b.map; t.flipY = o.flipY; t.encoding = o.encoding; t.wrapS = o.wrapS; t.wrapT = o.wrapT; t.anisotropy = o.anisotropy; m = b.clone(); m.onBeforeCompile = b.onBeforeCompile; m.customProgramCacheKey = b.customProgramCacheKey; m.map = t; m.userData.cam = k; this.M.set(k, m); return m
+  },
+  veste(o, cs, nome) { const m = this.mat(cs, nome); if (m) o.traverse(q => { if (q.isMesh && /body/.test(q.material?.name || '')) q.material = m }) },
+  // fim da partida: fica só a sua na memória
+  guarda(uso) { for (const [k, m] of this.M) if (!uso.has(k)) { m.map.dispose(); m.dispose(); this.M.delete(k) } },
+  // camisinha desenhada, para botões e listas
+  svg(cs, num = true) { const K = this.de(cs), i = 's' + cs + (Math.random() * 1e6 | 0); return `<svg class="cmz" viewBox="0 0 64 60" aria-hidden="true"><defs><clipPath id="${i}"><path d="M22 4c3 5 17 5 20 0l10 4 10 14-10 7-3-4v32H15V25l-3 4L2 22 12 8z"/></clipPath><linearGradient id="g${i}" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".34"/><stop offset=".3" stop-color="#fff" stop-opacity=".12"/><stop offset=".72" stop-color="#000" stop-opacity=".02"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></linearGradient></defs><g clip-path="url(#${i})"><path fill="${K.b}" d="M0 0h64v60H0z"/><path fill="${K.a}" d="M15 0h6v60h-6zM27 0h10v60H27zM43 0h6v60h-6z"/>${num ? `<circle cx="32" cy="32" r="14.500" fill="${K.b}"/>` : ''}<path fill="none" stroke="${K.c}" stroke-width="3" d="M21 3c3 7 19 7 22 0M2 22l10 7M62 22l-10 7"/><path fill="url(#g${i})" d="M0 0h64v60H0z"/></g><path fill="none" stroke="#fff" stroke-opacity=".34" stroke-width="1.300" stroke-linejoin="round" d="M22 4c3 5 17 5 20 0l10 4 10 14-10 7-3-4v32H15V25l-3 4L2 22 12 8z"/>${num ? `<text x="32" y="40.500" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="24" fill="${K.t}">${this.num(cs)}</text>` : ''}</svg>` }
+};
