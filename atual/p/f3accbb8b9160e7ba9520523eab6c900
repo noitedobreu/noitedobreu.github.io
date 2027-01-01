@@ -1,0 +1,81 @@
+// Rojão: acende, joga longe, e o barulho chama o bicho para lá. Modelo, lugar no mapa, regra, voo, estouro, fumaça e papel picado.
+const ROJAO = { v: 32, alc: 46, pavio: 1.35, n: 10, passo: .46, mao: .30 };
+FERR[32] = { n: 'o rojão', ic: 'rojao', d: 'Clique acende e joga longe. O bicho corre para o barulho.' };
+PEGA[UVAS] = { ...PEGA.com, e: .62 }; // cacho pequeno na palma
+PEGA[32] = { d: 'punho', g: [-.190, -.170, -.43], f: [.18, .02, -.98], t: [.28, .86, -.43], p: .30, r: [0, .5, 0] };
+// um tubo de papelão com rótulo de papel brilhante e o pavio saindo da ponta
+function rojaoModelo() {
+  if (!ROJAO.m) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d'), r = rng(32); x.fillStyle = '#9c1512'; x.fillRect(0, 0, 512, 512); for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#c8231a' : '#8c100f'; x.beginPath(); x.moveTo(i * 64 - 256, 0); x.lineTo(i * 64 - 224, 0); x.lineTo(i * 64 + 32, 512); x.lineTo(i * 64, 512); x.fill() } x.fillStyle = '#e3b23a'; x.fillRect(0, 26, 512, 12); x.fillRect(0, 474, 512, 12); x.fillRect(0, 48, 512, 4); x.fillRect(0, 460, 512, 4);
+    for (const X of [128, 384]) { x.save(); x.translate(X, 256); x.fillStyle = '#f0c648'; x.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, R = i % 2 ? 74 : 112; x.lineTo(Math.cos(a) * R, Math.sin(a) * R * 1.32) } x.fill(); x.fillStyle = '#7d0f0d'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 60px Georgia, serif'; x.fillText('12x1', 0, -26); x.font = '900 34px Arial, sans-serif'; x.fillText('TIROS', 0, 24); x.font = '700 15px Arial, sans-serif'; x.fillText('FOGOS SANTA ZILDA', 0, 54); x.restore(); x.fillStyle = '#f7e7b6'; x.textAlign = 'center'; x.font = '900 44px Georgia, serif'; x.fillText('ROJÃO', X, 104); x.font = '700 15px Arial, sans-serif'; x.fillText('NÃO SEGURE DEPOIS DE ACESO', X, 436) }
+    for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(${r() < .5 ? '20,10,4' : '255,230,190'},${r() * .10})`; x.fillRect(r() * 512, r() * 512, 1 + r() * 26, 1 + r() * 2) } for (let i = 0; i < 16; i++) { const X = r() * 512, Y = r() * 512, g = x.createRadialGradient(X, Y, 0, X, Y, 20 + r() * 50); g.addColorStop(0, 'rgba(40,22,10,.34)'); g.addColorStop(1, 'rgba(40,22,10,0)'); x.fillStyle = g; x.fillRect(0, 0, 512, 512) }
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; const G = new THREE.Group, papel = new THREE.MeshStandardMaterial({ map: t, roughness: .44, metalness: .04 }), kraft = new THREE.MeshStandardMaterial({ color: 0x9a7448, roughness: .95 }), esc = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 1 }), pav = new THREE.MeshStandardMaterial({ color: 0x6f7d5a, roughness: 1 }), poe = (g, m, y, k = 0) => { const o = new THREE.Mesh(g, m); o.position.y = y; if (k) o.rotation.x = k; o.castShadow = true; g.userData.fixo = true; G.add(o); return o };
+    poe(new THREE.CylinderGeometry(.0228, .0228, .262, 26, 1, true), papel, .155); for (const y of [.0135, .2965]) poe(new THREE.CylinderGeometry(.0218, .0218, .027, 26, 1, true), kraft, y); for (const [y, k] of [[.0005, Math.PI / 2], [.3095, -Math.PI / 2]]) { poe(new THREE.RingGeometry(.0172, .0218, 26), kraft, y, k); poe(new THREE.CircleGeometry(.0172, 22), esc, y + (k > 0 ? .006 : -.006), k) }
+    poe(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, .296, 0], [.005, .318, .002], [.015, .337, .007], [.021, .353, .004]].map(p => new THREE.Vector3(...p))), 14, .0021, 7), pav, 0); ROJAO.m = G
+  }
+  return ROJAO.m.clone()
+}
+function rojaoItem(foto) { const g = new THREE.Group, o = rojaoModelo(); o.scale.setScalar(foto ? 1 : 1.18); if (!foto) { o.rotation.set(0, 0, Math.PI / 2); o.position.set(.18, .027, 0) } g.add(o); return g }
+
+// ---------- onde fica: em cima dos móveis ou no chão dos cômodos; um sempre perto do começo ----------
+World.prototype.poeRojao = function () {
+  const R = rng(this.cfg.seed * 13 + 3217), S = this.spawn, it = this.items, n = this.cfg.vir ? 3 : 2, ok = p => { const r = this.roomAt(p.x, p.z); return !(r && (r.sec || r.lock !== undefined)) && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => this.reach[idx(clamp((p.x | 0) + a, 0, W - 1), clamp((p.z | 0) + b, 0, H - 1))]) && it.every(q => hyp(q.x - p.x, q.z - p.z) > .5) }, mis = L => { for (let i = L.length - 1; i > 0; i--) { const j = R() * (i + 1) | 0;[L[i], L[j]] = [L[j], L[i]] } return L }, T = mis(this.tops.map(([x, y, z]) => ({ x, y, z })).filter(p => p.y > .3 && p.y < 1.35)), C = mis(this.free.map(i => ({ x: i % W + .5, y: .005, z: (i / W | 0) + .5 })).filter(p => this.roomAt(p.x, p.z) && !this.keep[idx(p.x | 0, p.z | 0)])), F = []; let d = 15;
+  for (let v = 0; F.length < n && v < 40; v++) { const ser = p => ok(p) && (F.length ? hyp(p.x - S[0], p.z - S[1]) > 10 : hyp(p.x - S[0], p.z - S[1]) < 20 + v * 3) && F.every(f => hyp(f.x - p.x, f.z - p.z) > d), p = T.find(ser) || C.find(ser); if (p) { F.push(p); it.push({ ...p, k: 'ferr', v: ROJAO.v }) } else d *= .8 }
+};
+
+// ---------- regra (só no aparelho do anfitrião) ----------
+// voo: sobe num arco, bate em parede e porta fechada, quica um pouco e para
+function vooRojao(w, S, x, y, z, yaw, pit) {
+  const e = clamp(pit, -.7, .8) + .30, V = 10.2; let vx = -Math.sin(yaw) * Math.cos(e) * V, vz = -Math.cos(yaw) * Math.cos(e) * V, vy = Math.sin(e) * V, t = 0, q = 0; const teto = !w.fora(x, z) ? 2.9 : 99, bate = (X, Z) => { const c = w.dc[idx(clamp(X | 0, 0, W - 1), clamp(Z | 0, 0, H - 1))]; return w.solid(X, Z) || c >= 0 && S.doors[c] !== 1 };
+  for (; t < 3.2; t += .02) { const X = x + vx * .02, Z = z + vz * .02; if (bate(X, z)) vx *= -.28; else x = X; if (bate(x, Z)) vz *= -.28; else z = Z; vy -= 9.8 * .02; y += vy * .02; if (y > teto) { y = teto; vy = Math.min(0, vy) } if (y < .03) { y = .03; if (++q > 2 || Math.abs(vy) < 1) break; vy *= -.26; vx *= .42; vz *= .42 } } return { x, z, t }
+}
+{
+  const P = Sim.prototype, u0 = P.usa, r0 = P.rules;
+  P.usa = function (a) { if (a.iv[a.sl] === ROJAO.v) this.joga(a); else u0.call(this, a) };
+  P.joga = function (a) {
+    if (a.st || a.hd >= 0 || a.lg || a.fx & (FX.stun | FX.para)) return; const S = this.S, fx = a.x - Math.sin(a.yaw) * .25, fz = a.z - Math.cos(a.yaw) * .25, pr = this.w.solid(fx, fz), q = vooRojao(this.w, S, pr ? a.x : fx, a.bits & 2 ? 1.05 : 1.6, pr ? a.z : fz, a.yaw, a.pit || 0); this.gasta(a, ROJAO.v);
+    this.ev('rojao', q.x, q.z, a.id, Math.round(q.t * 100)); (this.roj || (this.roj = [])).push({ x: q.x, z: q.z, t: S.t + ROJAO.mao + q.t + ROJAO.pavio, n: 0 })
+  };
+  P.rules = function (dt) { r0.call(this, dt); const L = this.roj; if (!L || !L.length) return; for (const q of L) while (q.n < ROJAO.n && this.S.t >= q.t + q.n * ROJAO.passo) this.estoura(q, q.n++); if (L[0].n >= ROJAO.n) L.shift() };
+  P.estoura = function (q, n) {
+    const S = this.S, w = this.w; for (const m of S.acts) {
+      if (m.k !== 'm' || m.T.stun) continue; const d = hyp(m.x - q.x, m.z - q.z); if (n === 0 && d < 4.4) { this.stun(m, m.hu ? 1.6 : 3.2); continue } if (m.hu || d > ROJAO.alc) continue; const A = m.ai, t = A.tg != null ? this.act(A.tg) : null; if (A.m === 'chase' && t && !t.st && dist(m, t) < 4.2) continue;
+      if (A.m === 'chase') { A.tg = null; A.per = 0 } A.dis = S.t + (n ? 1.1 : 3.2); A.surdo = 0; A.wait = 0; if (A.m !== 'inv' || A.roj !== q || n % 3 === 0) { A.m = 'inv'; A.roj = q; const g = n * 2.4, X = clamp(q.x + Math.cos(g) * 1.3, 1, W - 2), Z = clamp(q.z + Math.sin(g) * 1.3, 1, H - 2), v = n && !w.solid(X, Z) && w.see(q.x, q.z, X, Z); A.goal = w.nearFree(v ? X : q.x, v ? Z : q.z); A.path = null; A.oc = null }
+    }
+  }
+}
+
+// ---------- o que todo mundo vê e ouve ----------
+MOVES.joga = (M, x, b, s) => { const a = suav(0, .30, x), f = suav(.36, .50, x), z = 1 - suav(.70, 1, x); mist(M, b, [-.235 + f * .16, -.055 - f * .10, -.30 - f * .32], [.10, .88 - f * 1.0, -.45 - f * .5], [.55, .35, .62 - f * .3], a * z); if (x > .44 && M.item) M.item.visible = false; b.d = x > .42 ? DEDOS.aberta : DEDOS.punho; return 22 };
+Maos.prototype.joga = function (v) { this.R.mostra(v, this.w0); this.R.alvo = v; this.R.tr = 0; this.segura = v; this.R.faz('joga', .78, { fim: () => { this.segura = 0 } }) };
+const Rojoes = {
+  L: [], cena: null, F: Object.assign(Object.create(Fogos.prototype), { cel: typeof CEL !== 'undefined' && !!CEL }),
+  limpa() { for (const q of this.L) this.tira(q); this.L = [] }, tira(q) { q.g.parent?.remove(q.g); for (const b of q.B) b.m.material.dispose(); for (const f of q.S) f.s.material.dispose(); q.pap.geometry.dispose(); q.pap.material.dispose() },
+  // sai da mão em (x0,y0,z0), cai em (x,z) depois de T segundos
+  solta(cena, x0, y0, z0, x, z, T, w) {
+    if (this.cena !== cena) { this.cena = cena; this.L = [] } const g = new THREE.Group, c = this.F.cel, o = rojaoModelo(); g.add(o); o.visible = false; cena.add(g); const q = { g, o, x0, y0, z0, x, z, T, t: -ROJAO.mao, n: 0, B: [], S: [], r: Math.random() * 6, w };
+    q.fa = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.F.halo(), color: 0xffb050, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); q.fa.visible = false; g.add(q.fa);
+    for (let i = 0; i < (c ? 2 : 3); i++) { const m = new THREE.Points(this.F.geo(5).p, this.F.mat()), l = new THREE.LineSegments(this.F.geo(5).l, this.F.mat(1)), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.F.halo(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); l.material.uniforms = m.material.uniforms; for (const e of [m, l, h]) { e.frustumCulled = false; e.visible = false; e.renderOrder = 6.5; g.add(e) } q.B.push({ m, l, h, u: 9 }) }
+    for (let i = 0; i < (c ? 5 : 11); i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fumaFogo(), transparent: true, depthWrite: false, color: 0x8d8880, rotation: Math.random() * 6 })); s.visible = false; s.renderOrder = 6.3; g.add(s); q.S.push({ s, t: -1 }) }
+    // papel picado: voa e fica no chão
+    const n = c ? 40 : 110, p = new Float32Array(n * 3), co = new Float32Array(n * 3); q.pv = []; for (let i = 0; i < n; i++) { p[i * 3 + 1] = -9; const k = Math.random(), C = k < .6 ? [.55, .05, .035] : k < .8 ? [.62, .42, .09] : [.5, .4, .28]; co.set(C, i * 3); q.pv.push({ v: null, n: i / n * ROJAO.n | 0 }) } const G = new THREE.BufferGeometry; G.setAttribute('position', new THREE.BufferAttribute(p, 3)); G.setAttribute('color', new THREE.BufferAttribute(co, 3)); q.pap = new THREE.Points(G, new THREE.PointsMaterial({ size: .030, vertexColors: true, sizeAttenuation: true })); q.pap.frustumCulled = false; g.add(q.pap); this.L.push(q); if (this.L.length > 3) { this.tira(this.L.shift()) }
+  },
+  bum(q, som, cam, calmo) {
+    const n = q.n++, a = Math.random() * 6.28, r = n ? .2 + Math.random() * .8 : 0, X = q.x + Math.cos(a) * r, Z = q.z + Math.sin(a) * r, Y = .10 + Math.random() * .55, B = q.B.reduce((p, e) => e.u > p.u ? e : p), U = B.m.material.uniforms, d = hyp(X - cam.x, Z - cam.z); B.u = 0; B.X = X; B.Y = Y; B.Z = Z; for (const e of [B.m, B.l, B.h]) e.position.set(X, Y, Z); B.m.rotation.set(0, a * 2, 0); B.l.rotation.copy(B.m.rotation); U.R.value = 2.2 + Math.random() * 1.6; U.vd.value = .55; U.gr.value = 3.2; U.cr.value = 0; U.lg.value = 5; U.es.value = .055; U.c1.value.setRGB(1, .80, .46); U.c2.value.setRGB(1, .42, .14);
+    this.luzes?.push({ x: X, y: Y + .4, z: Z, c: 0xffc58a, i: calmo ? 3 : 11, d: 17, t: .15, life: .15 }); const k = Som.at(X, Z, 62), de = !q.w.fora(X, Z) !== !q.w.fora(cam.x, cam.z); som?.toca(Math.random() < .5 ? 'rojao1' : 'rojao2', Math.max(.05, k.g) * (de ? .75 : 1.25), k.p, .9 + Math.random() * .22);
+    for (const f of q.S.filter(f => f.t < 0 || f.t > f.d * .6).slice(0, this.F.cel ? 1 : 2)) Object.assign(f, { t: 0, d: 2.2 + Math.random() * 2, X: X + (Math.random() - .5) * .5, Y: Y + .1, Z: Z + (Math.random() - .5) * .5, R: 1.1 + Math.random() * 1.1, vx: (Math.random() - .5) * .5, vz: (Math.random() - .5) * .5 }); for (const p of q.pv) if (p.n === n) { const g = Math.random() * 6.28, v = 1 + Math.random() * 3; p.p = [X, Y, Z]; p.v = [Math.cos(g) * v, 1.5 + Math.random() * 3.4, Math.sin(g) * v] } q.pu = .16; q.pg = a; return d
+  },
+  // devolve o quanto a tela treme
+  passo(dt, px, som, cam, calmo) {
+    let tr = 0; for (const q of this.L) {
+      q.t += dt; const t = q.t, o = q.o, aceso = t > 0 && q.n < ROJAO.n; if (t < 0) { q.fa.visible = false; continue } o.visible = q.n < ROJAO.n || q.t < 60; const k = Math.min(1, t / Math.max(.05, q.T)), vy = (.03 - q.y0 + 4.9 * q.T * q.T) / Math.max(.05, q.T), y = k < 1 ? Math.max(.03, q.y0 + vy * t - 4.9 * t * t) : .027; q.pu = Math.max(0, (q.pu || 0) - dt); o.position.set(lerp(q.x0, q.x, k), y + q.pu * .7, lerp(q.z0, q.z, k)); if (k < 1) o.rotation.set(t * 11 + q.r, q.r, t * 5); else { if (!q.ch) { q.ch = 1; const s = Som.at(q.x, q.z, 18); som?.toca('tomba', s.g * .35, s.p, 1.9); if (q.n < ROJAO.n) som?.toca('pavio', Som.at(q.x, q.z, 16).g * .9, s.p) } o.rotation.set(Math.PI / 2, 0, q.r + (q.pg || 0) * .7) }
+      // faísca do pavio
+      q.fa.visible = aceso && q.n < 1; if (q.fa.visible) { _v.set(.021, .353, .004).applyEuler(o.rotation).add(o.position); q.fa.position.copy(_v); q.fa.scale.setScalar(.10 + Math.random() * .17); q.fa.material.opacity = .6 + Math.random() * .4; if (Math.random() < dt * 22) this.luzes?.push({ x: _v.x, y: _v.y + .15, z: _v.z, c: 0xff9a40, i: 1.1, d: 4, t: .06, life: .06 }) }
+      while (q.n < ROJAO.n && t >= q.T + ROJAO.pavio + q.n * ROJAO.passo) { const d = this.bum(q, som, cam, calmo); if (d < 11) tr = Math.max(tr, .22 * (1 - d / 11)) }
+      for (const b of q.B) { b.u += dt; const v = b.u < .55; b.m.visible = b.l.visible = v; b.h.visible = b.u < .16; if (!v) continue; const U = b.m.material.uniforms; U.t.value = b.u; U.px.value = px * 1.5; if (b.h.visible) { b.h.scale.setScalar(3.4 + b.u * 26); b.h.material.opacity = (calmo ? .3 : .85) * (1 - b.u / .16); b.h.material.color.setRGB(1, .86, .62) } }
+      for (const f of q.S) { if (f.t < 0) continue; f.t += dt; const e = f.t / f.d; if (e >= 1) { f.t = -1; f.s.visible = false; continue } f.s.visible = true; f.s.position.set(f.X + f.vx * f.t, f.Y + f.t * .42, f.Z + f.vz * f.t); f.s.scale.setScalar(f.R * (.7 + Math.sqrt(e) * 1.9)); f.s.material.opacity = .55 * Math.min(1, f.t * 9) * (1 - e) * (1 - e * .5); f.s.material.color.setHex(0x8d8880).multiplyScalar(1 + 2.2 * Math.max(0, 1 - f.t * 6)) }
+      let mu = 0; const P = q.pap.geometry.attributes.position; q.pv.forEach((p, i) => { if (!p.v) return; mu = 1; const a = p.p, v = p.v; v[1] -= 6 * dt; const ar = Math.exp(-dt * 2.2); v[0] *= ar; v[2] *= ar; v[1] = Math.max(-1.3, v[1]); for (let c = 0; c < 3; c++) a[c] += v[c] * dt; if (a[1] < .012) { a[1] = .012; p.v = null } P.setXYZ(i, ...a) }); if (mu) P.needsUpdate = true
+    }
+    if (this.L[0]?.t > 75) this.tira(this.L.shift()); return tr
+  }
+};

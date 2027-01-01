@@ -1,0 +1,25 @@
+// Noite sorteada: algumas partidas vêm com uma surpresa que muda o jeito de jogar. O anfitrião sorteia e manda para todos.
+const NOITES = [null,
+  { n: 'Apagão geral', ic: 'raio', d: 'Acabou a luz da cidade. Nenhuma lâmpada acende, mas a lanterna dura mais.' },
+  { n: 'Temporal', ic: 'ar', d: 'O temporal abafa seus passos. E os dele também.' },
+  { n: 'Mais um na casa', ic: 'caveira', d: 'Hoje tem um bicho a mais andando por aí.' },
+  { n: 'Passo mudo', ic: 'olho', d: 'Ele anda sem fazer barulho. Olhe para trás.' },
+  { n: 'Neblina fechada', ic: 'ar', d: 'Ninguém enxerga longe. Nem você, nem ele.' },
+  { n: 'Lua de sangue', ic: 'chama', d: 'Ele está mais rápido. O dinheiro vale o dobro.' }];
+const Noites = {
+  // nunca na primeira partida da vida, nem duas vezes seguidas a mesma
+  sorteia(C, K, map, dif, ro) {
+    if (window.__noi !== undefined) return window.__noi; const bixo = ro.filter(r => r.k === 'm').length; C.jogou = (C.jogou | 0) + 1; if (C.jogou < 2 || Math.random() > .62) { C.noiU = 0; return 0 }
+    const L = [1, 2, 3, 4, 5, 6].filter(n => n !== C.noiU && !(n === 1 && K?.esc) && !(n === 3 && (bixo > 1 || dif === 2 || ro.length > 9))); const n = L[Math.random() * L.length | 0]; C.noiU = n; return n
+  }
+};
+{
+  const P = Sim.prototype, r0 = P.rules;
+  P.rules = function (dt) {
+    const S = this.S, n = this.cfg.noi; if (n && !this._noi) { this._noi = 1; if (n === 1) S.lz = 0; if (n === 6) for (const i of S.items) if (i.k === 'grana') i.v *= 2 }
+    if (n === 1 && S.lz) S.lz = 0;
+    // apagão: a pilha rende mais, porque a lanterna é tudo o que você tem
+    if (n === 1) for (const a of S.acts) if (a.k === 's' && !a.st && a.bits & 4 && a.bat > 0) a.bat = Math.min(100, a.bat + dt * .22);
+    r0.call(this, dt)
+  }
+}
