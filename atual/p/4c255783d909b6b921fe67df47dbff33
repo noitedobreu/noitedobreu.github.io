@@ -1,0 +1,114 @@
+// Tela de Ajustes: quatro abas (Jogo, Controles, Som e Imagem). A mesma tela abre no menu e na pausa.
+// Cada linha: [tipo, chave, nome, explicação, opções]. 'barra' desliza, 'liga' é chave, 'setas' troca de opção, 'botao' faz uma coisa só
+const TECLAS = [
+  ['Andar e olhar', [['Andar', 'W A S D', 'Analógico'], ['Olhar', 'Mouse', 'Analógico direito'], ['Correr', 'Shift', 'LT'], ['Agachar', 'C', 'B'], ['Subir e descer corda ou escada', 'W e S', 'Analógico'], ['Mapa', 'M ou Tab', 'RB'], ['Pausa', 'Esc', 'Start']]],
+  ['Mãos', [['Pegar, usar, abrir', 'E', 'A'], ['Lanterna', 'F ou botão direito', 'X'], ['Escolher na bolsa, comer', '1 2 3 4 ou roda do mouse', 'Direcional'], ['Soltar o item', 'G ou Backspace', 'Select'], ['Olhar de perto, espiar fechadura', 'Segure R', ''], ['Atirar, jogar rojão', 'Clique', 'RT'], ['Mirar', 'Segure o botão direito', 'LB']]],
+  ['Com ele por perto', [['Chute', 'Q', 'Y'], ['Gritar socorro', 'V, a cada 50 segundos', ''], ['Prender o ar no esconderijo', 'Segure Espaço', '']]],
+  ['Turma', [['Falar com quem está perto', 'Segure Z', ''], ['Frases prontas', 'T X B N', '']]],
+  ['Quando o bicho é você', [['Atacar', 'Clique', 'RT'], ['Poder do bicho', 'Q', 'Y'], ['Devagar, ou teto com o Costurado', 'C', 'B'], ['Rosnar', 'V', ''], ['Abrir porta e armário', 'Segure E', 'A']]],
+  ['Janela', [['Tela cheia', 'F11', ''], ['Mostrar o FPS', 'F3', '']]]
+], GESTOS = [
+  ['Andar e olhar', [['Andar', 'Dedo na metade esquerda da tela'], ['Correr', 'Empurre até o fim para cima, ou toque no botão de correr'], ['Olhar em volta', 'Arraste o dedo na direita'], ['Subir e descer', 'Joystick para cima e para baixo']]],
+  ['Mãos', [['Pegar, abrir, usar', 'Botão da mão. Um toque rápido na tela também serve'], ['Agachar e lanterna', 'Botões da direita. O anel mostra a bateria e o fôlego'], ['Bolsa', 'Toque no item para escolher. Toque de novo para comer ou trocar as pilhas'], ['Atirar', 'Com a espingarda na mão, o botão grande vira mira. Segure o olho para mirar'], ['Soltar o item', 'Botão da seta para baixo'], ['Olhar de perto, espiar fechadura', 'Segure o botão do olho']]],
+  ['Lá em cima', [['Gritar socorro', 'Botão do alto-falante, a cada 50 segundos'], ['Falar', 'Segure o microfone'], ['Mapa e pausa', 'Os dois do canto']]],
+  ['Quando o bicho é você', [['Atacar', 'O botão grande'], ['Poder do bicho', 'O botão logo acima'], ['Teto, com o Costurado', 'O botão da seta para cima'], ['Rosnar', 'Botão do alto-falante']]]
+];
+const Ajustes = {
+  on: false, aba: 0, som: {}, // som: aparelhos achados
+  // h: o que vem do jogo { C, P (padrão), salvar, fez (o que fazer quando muda), cel, app, graf, lim }
+  liga(h) {
+    this.h = h; const pc = !h.cel, pct = (a, b, p = 5) => ({ a, b, p }), tl = () => !!(document.fullscreenElement || window.breuApp && innerHeight >= screen.height - 2);
+    this.abas = [
+      { n: 'Jogo', v: 0, l: [
+        ['t', 'Partida'],
+        ['barra', 'hud', 'Tamanho do painel', h.cel ? 'Aumenta ou diminui a bolsa, as vidas e os botões da tela.' : 'Aumenta ou diminui a bolsa, a bateria, as vidas e os avisos.', pct(70, 130)],
+        ['liga', 'dicas', 'Dicas', 'Avisos que ajudam quem ainda está aprendendo, só no modo Normal.'],
+        ['liga', 'bal', 'Balanço ao andar', 'A câmera mexe junto com os passos. Desligue se ficar enjoado.'],
+        ['liga', 'calmo', 'Menos susto e clarão', 'Diminui tremor, luz piscando e a força dos sustos.'],
+        h.cel && ['liga', 'vib', 'Vibrar', 'O celular treme de leve quando você aperta um botão.'],
+        pc && h.app && ['t', 'Discord'],
+        pc && h.app && ['liga', 'disc', 'Mostrar no meu perfil', 'Seus amigos veem no Discord que você está jogando, com o capítulo e o botão de entrar.'],
+        pc && h.app && ['botao', 'disc', 'Servidor do jogo', 'Abre o Discord da Noite do Breu.', 'Entrar']
+      ] },
+      { n: 'Controles', v: 1, l: [
+        ['t', h.cel ? 'Dedo' : 'Mouse'],
+        ['barra', 'sens', 'Velocidade do olhar', h.cel ? 'Quanto a câmera vira quando você arrasta o dedo.' : 'Quanto a câmera vira quando você mexe o mouse.', pct(30, 250)],
+        ['barra', 'sensm', 'Velocidade mirando', 'Vale só enquanto você mira com a espingarda.', pct(30, 200)],
+        ['liga', 'inv', 'Olhar invertido', 'Puxar para baixo olha para cima.'],
+        ['teclas']
+      ] },
+      { n: 'Som', v: 3, l: [
+        ['t', 'Geral'],
+        ['barra', 'vol', 'Volume geral', 'Tudo que sai do jogo, de uma vez.', pct(0, 100)],
+        ['barra', 'vmus', 'Música e ambiente', 'O vento, o zumbido do lugar e as cordas da perseguição.', pct(0, 100)],
+        ['barra', 'vef', 'Efeitos', 'Passos, portas, tiro, trovão e os bichos.', pct(0, 100)],
+        ['barra', 'vnar', 'Vozes do jogo', 'Narrador, rádio, TV, telefone e as falas dos bichos.', pct(0, 100)],
+        ['liga', 'leg', 'Legendas', 'Escreve na tela o que as vozes dizem.'],
+        ['t', 'Falar com os amigos'],
+        ['liga', 'voz', 'Voz no online', h.cel ? 'Segure o microfone para falar. Só quem está perto ouve.' : 'Segure Z para falar. Só quem está perto ouve.'],
+        ['barra', 'vvoz', 'Volume dos amigos', 'A altura da voz de quem está jogando com você.', pct(0, 200)],
+        ['liga', 'imi', 'O bicho imita a minha voz', 'Ele repete pedaços do que você falou para chamar os outros. Não fica gravado: some quando a partida acaba.'],
+        ['liga', 'mic', 'Microfone sempre aberto', h.cel ? 'Fala sem segurar o botão. Toque no microfone para fechar.' : 'Fala sem segurar o Z. Aperte Z para fechar e abrir.'],
+        ['setas', 'micId', 'Microfone', 'De onde vem a sua voz.', () => this.ap('audioinput')],
+        h.saida && ['setas', 'saiId', 'Saída de som', 'Por onde o jogo toca: caixa, fone ou TV.', () => this.ap('audiooutput')],
+        ['mede', '', 'Testar o microfone', 'Fale alguma coisa. Se a barra mexer, está funcionando.']
+      ] },
+      { n: 'Imagem', v: 2, l: [
+        ['t', 'Qualidade'],
+        ['setas', 'graf', 'Gráfico', 'Baixo roda em qualquer máquina. Ultra é para placa de vídeo boa.', () => h.graf.map((n, i) => [i, n])],
+        ['setas', 'lim', 'Limite de FPS', 'Travar em 30 ou 60 esquenta menos e gasta menos bateria.', () => h.lim],
+        ['liga', 'auto', 'Ajuste sozinho', 'Se o jogo começar a travar, a imagem cede um pouco para ficar lisa.'],
+        ['liga', 'fps', 'Mostrar o FPS', h.cel ? 'Um número pequeno no canto com os quadros por segundo.' : 'Um número pequeno no canto com os quadros por segundo. F3 também liga.'],
+        ['t', 'Câmera'],
+        ['barra', 'fov', 'Campo de visão', 'Quanto você enxerga para os lados. Alto demais deixa tudo mais longe.', { a: 60, b: 95, p: 1, e: 1 }],
+        pc && ['liga', 'tela', 'Tela cheia', 'F11 faz a mesma coisa.', { le: tl, poe: () => h.fez.tela?.() }]
+      ] }
+    ]; for (const a of this.abas) a.l = a.l.filter(Boolean);
+    const e = this.e = document.createElement('div'); e.id = 'aju'; e.hidden = true; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Ajustes');
+    e.innerHTML = `<div class="aj-p"><h2>Ajustes</h2><nav role="tablist">${this.abas.map((a, i) => `<button role="tab" data-i="${i}">${a.n}</button>`).join('')}</nav><div class="aj-v"></div><div class="aj-c" tabindex="-1"><div class="aj-l"></div></div><p class="aj-d"></p><i class="aj-r"><b></b></i><footer><button class="aj-volta">Voltar</button><button class="aj-zera">Voltar ao padrão</button></footer></div>`; document.body.append(e);
+    const q = s => e.querySelector(s); this.L = q('.aj-l'); this.R = q('.aj-c'); this.D = q('.aj-d'); this.V = q('.aj-v'); this.T = q('.aj-r'); e.querySelectorAll('nav button').forEach((b, i) => b.onclick = () => { this.vai(i); h.clique?.() }); q('.aj-volta').onclick = () => this.fecha(); q('.aj-zera').onclick = () => this.zera(); this.R.addEventListener('scroll', () => this.rola(), { passive: true }); addEventListener('resize', () => this.on && this.rola());
+    e.addEventListener('pointerdown', v => v.stopPropagation()); e.addEventListener('pointerover', v => { const l = v.target.closest?.('.aj-i'); if (l) this.diz(l) }); e.addEventListener('focusin', v => { const l = v.target.closest?.('.aj-i'); if (l) this.diz(l) });
+    addEventListener('keydown', v => { if (!this.on) return; if (v.code === 'Escape') { v.preventDefault(); v.stopImmediatePropagation(); if (!v.repeat) this.fecha() } else if (v.code === 'KeyQ' || v.code === 'KeyE') { if (v.repeat || /INPUT/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return; this.vai((this.aba + (v.code === 'KeyE' ? 1 : this.abas.length - 1)) % this.abas.length) } }, true);
+    // arrastar o marcador da rolagem
+    this.T.onpointerdown = v => { const r = this.T.getBoundingClientRect(), R = this.R, f = w => { const k = (w.clientY - r.top) / r.height; R.scrollTop = k * (R.scrollHeight) - R.clientHeight / 2 }; f(v); this.T.setPointerCapture(v.pointerId); this.T.onpointermove = f; this.T.onpointerup = this.T.onpointercancel = () => { this.T.onpointermove = null } };
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (this.on && this.aba === 2) this.acha() })
+  },
+  abre(i) { if (!this.e) return; if (i !== undefined) this.aba = i; this.on = true; this.e.hidden = false; document.body.classList.add('com-aj'); this.vai(this.aba) },
+  fecha() { if (!this.on) return; this.on = false; this.para(); this.e.hidden = true; document.body.classList.remove('com-aj'); this.h.fechou?.() },
+  vai(i) {
+    this.para(); this.aba = i; const A = this.abas[i], h = this.h; this.e.querySelectorAll('nav button').forEach((b, k) => b.setAttribute('aria-selected', k === i)); this.e.dataset.aba = i; this.V.style.backgroundImage = `url(tx/aj_bicho${A.v}.webp)`; this.V.classList.remove('entra'); void this.V.offsetWidth; this.V.classList.add('entra'); this.L.replaceChildren(...A.l.map(l => this.linha(l))); this.R.scrollTop = 0; this.D.textContent = ''; this.rola(); if (i === 2) this.acha()
+  },
+  diz(l) { const t = l.dataset.d || ''; if (this.D.textContent === t) return; this.D.textContent = t; this.D.classList.remove('entra'); void this.D.offsetWidth; this.D.classList.add('entra') },
+  rola() { const R = this.R, k = R.clientHeight / Math.max(1, R.scrollHeight), b = this.T.firstChild; this.T.hidden = k > .995; if (k < .995) { const t = Math.max(.14, k); b.style.height = t * 100 + '%'; b.style.top = R.scrollTop / Math.max(1, R.scrollHeight - R.clientHeight) * (1 - t) * 100 + '%' } R.classList.toggle('tem', R.scrollTop + R.clientHeight < R.scrollHeight - 6) },
+  poe(k, v) { const { C, salvar, fez } = this.h; C[k] = v; salvar(); fez[k]?.(v) },
+  linha([tp, k, nome, d, o]) {
+    const { C } = this.h, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e };
+    if (tp === 't') return el('h3', '', k); if (tp === 'teclas') return this.teclas();
+    const l = el('div', 'aj-i q-' + tp), id = 'aj-' + tp + k; l.dataset.d = d; l.dataset.k = k; const n = el('label', '', nome); n.htmlFor = id; l.append(n);
+    if (tp === 'barra') {
+      const e = o.e || 100, w = el('div', 'aj-b'), i = el('input'), s = el('output'); i.type = 'range'; i.id = id; i.min = o.a; i.max = o.b; i.step = o.p; const pinta = () => { const v = Math.round(C[k] * e); i.value = v; s.textContent = v; i.style.setProperty('--p', (v - o.a) / (o.b - o.a) * 100 + '%') }; pinta(); i.oninput = () => { this.poe(k, +i.value / e); pinta() }; w.append(i, s); l.append(w)
+    } else if (tp === 'liga') {
+      const b = el('button', 'aj-k'); b.id = id; b.type = 'button'; b.setAttribute('role', 'switch'); b.append(el('i')); const le = () => !!(o?.le ? o.le() : C[k]), pinta = () => b.setAttribute('aria-checked', le()); pinta(); b.onclick = () => { if (o?.poe) { o.poe(); setTimeout(pinta, 260) } else { this.poe(k, !C[k]); pinta() } this.h.clique?.() }; l.append(b); l._pinta = pinta
+    } else if (tp === 'setas') {
+      const w = el('div', 'aj-s'), a = el('button', '', ''), b = el('button', '', ''), s = el('span'), p = el('em'); a.id = id; a.setAttribute('aria-label', 'Anterior'); b.setAttribute('aria-label', 'Próximo'); a.innerHTML = '<svg viewBox="0 0 24 24"><path d="M10.500 5l-7 7 7 7M4 12h16.500"/></svg>'; b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13.500 5l7 7-7 7M20 12H3.500"/></svg>';
+      const pinta = () => { const L = o(), i = Math.max(0, L.findIndex(q => q[0] === C[k])); s.textContent = L[i]?.[1] ?? ''; s.title = s.textContent; p.replaceChildren(...(L.length > 1 && L.length < 9 ? L.map((_, j) => el('i', j === i ? 'on' : '')) : [])); a.disabled = b.disabled = L.length < 2 }, anda = v => { const L = o(), i = Math.max(0, L.findIndex(q => q[0] === C[k])); if (L.length < 2) return; this.poe(k, L[(i + v + L.length) % L.length][0]); pinta(); this.h.clique?.() };
+      a.onclick = () => anda(-1); b.onclick = () => anda(1); pinta(); const m = el('div', 'aj-sv'); m.append(s, p); w.append(a, m, b); l.append(w); l._pinta = pinta
+    } else if (tp === 'botao') { const b = el('button', 'aj-bt', o); b.id = id; b.onclick = () => this.h.fez['b_' + k]?.(); l.append(b) }
+    else if (tp === 'mede') { const w = el('div', 'aj-m'), b = el('button', 'aj-bt', 'Testar'), m = el('i'); b.id = id; b.onclick = () => this.testa(b, m, l); m.append(...Array.from({ length: 18 }, () => el('u'))); w.append(b, m); l.append(w) }
+    return l
+  },
+  teclas() {
+    const L = this.h.cel ? GESTOS : TECLAS, e = document.createElement('div'); e.className = 'aj-t' + (this.h.cel ? ' dedo' : ''); const te = t => t.split(/( ou |, |^Segure )/).map(p => /^( ou |, |Segure |)$/.test(p) ? p : /^[A-Z0-9 ]+( e [A-Z])?$/.test(p) && !/^(LT|LB|RT|RB)$/.test(p) && p.includes(' ') ? p.split(' ').map(q => q === 'e' ? ' e ' : `<kbd>${q}</kbd>`).join('') : /^[A-Z][A-Z0-9]?$|^F\d+$|^(Shift|Esc|Tab|Backspace|Espaço|Select|Start)$/.test(p) ? `<kbd>${p}</kbd>` : p).join('');
+    e.innerHTML = L.map(([t, l]) => `<h3>${t}</h3>` + l.map(q => `<div><span>${q[0]}</span><span>${this.h.cel ? q[1] : te(q[1])}</span>${this.h.cel ? '' : `<span>${q[2] ? te(q[2]) : ''}</span>`}</div>`).join('')).join(''); if (!this.h.cel) e.insertAdjacentHTML('afterbegin', '<div class="cab9"><span></span><span>Teclado e mouse</span><span>Controle</span></div>'); return e
+  },
+  // ---------- aparelhos de som ----------
+  ap(t) { const L = (this.som[t] || []).filter(q => q.deviceId && !/^(default|communications)$/.test(q.deviceId)); return [['', 'Padrão'], ...L.map((q, i) => [q.deviceId, (q.label || `${t === 'audioinput' ? 'Microfone' : 'Saída'} ${i + 1}`).replace(/^(Microfone|Microphone|Alto-falantes|Speakers|Headphones|Fones de ouvido)\s*\((.+)\)$/i, '$2').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '')])] },
+  async acha() { try { const L = await navigator.mediaDevices.enumerateDevices(); this.som = {}; for (const q of L) (this.som[q.kind] || (this.som[q.kind] = [])).push(q); const C = this.h.C; for (const [k, t] of [['micId', 'audioinput'], ['saiId', 'audiooutput']]) if (C[k] && L.some(q => q.label) && !(this.som[t] || []).some(q => q.deviceId === C[k])) C[k] = '' } catch { } this.L.querySelectorAll('.q-setas').forEach(l => l._pinta?.()) },
+  async testa(b, m, l) {
+    if (this.tm) { this.para(); return } b.textContent = 'Ouvindo'; const r = await this.h.mic(); if (!r) { b.textContent = 'Testar'; l.dataset.d = 'O microfone não abriu. Veja se ele está ligado e liberado para o jogo.'; this.diz(l); return } this.acha();
+    const U = [...m.children], d = new Float32Array(r.an.fftSize); let n = 0, alto = 0; this.fimT = () => { clearInterval(this.tm); this.tm = 0; b.textContent = 'Testar'; U.forEach(u => u.className = ''); r.solta() }; this.tm = setInterval(() => { r.an.getFloatTimeDomainData(d); let s = 0; for (const v of d) s += v * v; const v = Math.min(1, Math.sqrt(s / d.length) * 9); alto = Math.max(v, alto * .86); const k = Math.round(alto * U.length); U.forEach((u, i) => { const c = i < k ? i > 14 ? 'alto' : 'on' : ''; if (u.className !== c) u.className = c }); if (++n > 160) this.para() }, 50)
+  },
+  para() { const f = this.fimT; this.fimT = null; f?.() },
+  // volta só a aba que está aberta
+  zera() { const A = this.abas[this.aba], P = this.h.P, b = this.e.querySelector('.aj-zera'); for (const [tp, k, , , o] of A.l) if (k && k in P && /barra|liga|setas/.test(tp) && !o?.poe) this.poe(k, P[k]); const y = this.R.scrollTop; this.vai(this.aba); this.R.scrollTop = y; b.textContent = 'Pronto'; clearTimeout(this.zt); this.zt = setTimeout(() => b.textContent = 'Voltar ao padrão', 1300); this.h.clique?.() }
+};

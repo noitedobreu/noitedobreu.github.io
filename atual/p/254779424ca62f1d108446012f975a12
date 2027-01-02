@@ -1,0 +1,105 @@
+// O bicho imita os amigos: guarda pedaços curtos do que cada um fala no microfone e repete lá do escuro, para chamar alguém até ele.
+// Os pedaços ficam só na memória deste aparelho, nunca vão para a internet nem para o disco, e somem quando a partida acaba.
+const Imita = {
+  MAX: 7, LONGE: 30, PAREDE: 25, R: 24000,
+  B: new Map, E: new Map, vivos: new Set, rel: 0, ult: {}, t: 0,
+  // ---------- ouvir ----------
+  // liga um ouvido na voz crua de alguém (antes da parede e da distância)
+  ouve(id, no) {
+    const c = Som.c; if (!c || this.E.has(id)) return; if (!this.mudo) { this.mudo = c.createGain(); this.mudo.gain.value = 0; this.mudo.connect(c.destination) }
+    // de preferência fora da linha do jogo: assim um engasgo na imagem não come pedaço da voz
+    if (this.wk === undefined) { this.wk = null; const u = URL.createObjectURL(new Blob([`registerProcessor('ouvido9',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0}process(I){const x=I[0][0];for(let i=0;i<128;i++){this.b[this.n++]=x?x[i]:0;if(this.n===2048){this.port.postMessage(this.b.slice());this.n=0}}return true}})`], { type: 'text/javascript' })); (c.audioWorklet ? c.audioWorklet.addModule(u) : Promise.reject()).then(() => this.wk = 1, () => this.wk = 0).finally(() => URL.revokeObjectURL(u)) } if (this.wk === null) return;
+    let sp; if (this.wk) { sp = new AudioWorkletNode(c, 'ouvido9', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }); sp.port.onmessage = e => this.bloco(id, e.data, c.sampleRate) } else if (c.createScriptProcessor) { sp = c.createScriptProcessor(4096, 1, 1); sp.onaudioprocess = e => this.bloco(id, e.inputBuffer.getChannelData(0), c.sampleRate) } else return;
+    no.connect(sp); sp.connect(this.mudo); this.E.set(id, { sp, no, pre: [], cur: null, sil: 0, voz: 0, on: 0, piso: .003, t: 0 })
+  },
+  larga(id) { const e = this.E.get(id); if (!e) return; this.E.delete(id); if (e.sp.port) { e.sp.port.onmessage = null; e.sp.port.close() } else e.sp.onaudioprocess = null; try { e.no.disconnect(e.sp) } catch { } e.sp.disconnect() },
+  // corta o som em fatias de 11 ms e mede cada uma
+  bloco(id, x, taxa) {
+    const e = this.E.get(id); if (!e) return; const k = Math.max(1, Math.round(taxa / this.R)), r = taxa / k, N = 256, n = x.length / k / N | 0; e.r = r;
+    for (let o = 0; o < n; o++) { const q = new Float32Array(N); let s = 0; for (let i = 0; i < N; i++) { let v = 0; for (let j = 0; j < k; j++) v += x[(o * N + i) * k + j]; v /= k; q[i] = v; s += v * v } this.fatia(e, id, q, Math.sqrt(s / N)) }
+  },
+  // começa quando alguém fala, fecha no silêncio. Frase comprida é cortada na pausa mais quieta
+  fatia(e, id, q, v) {
+    const fala = v > Math.max(.011, Math.min(.05, e.piso * 3)); if (!fala) e.piso += (Math.min(.02, v) - e.piso) * .02;
+    if (!e.cur) { e.pre.push(q); if (e.pre.length > 9) e.pre.shift(); if (!fala) { e.on = 0; return } if (++e.on < 2) return; e.cur = e.pre; e.pre = []; e.niv = e.cur.map(() => 1); e.sil = 0; e.voz = 2; e.t = this.rel; return }
+    e.cur.push(q); e.niv.push(v); if (fala) { e.sil = 0; e.voz++ } else e.sil++;
+    if (e.sil > 30) { e.cur.length -= 24; this.guarda(id, e.cur, e.voz, e.t, e.r); e.cur = null; e.on = 0 }
+    else if (e.cur.length > 280) { let k = 170, m = 9; for (let i = 120; i < e.niv.length - 4; i++) { const a = (e.niv[i - 1] + e.niv[i] + e.niv[i + 1]) * (1 + Math.abs(i - 210) / 400); if (a < m) { m = a; k = i } } this.guarda(id, e.cur.slice(0, k), e.voz * k / e.cur.length, e.t, e.r); e.cur = e.cur.slice(k); e.niv = e.niv.slice(k); e.voz = e.voz * e.cur.length / (k + e.cur.length) | 0; e.t = this.rel - e.cur.length * 256 / e.r }
+  },
+  // é voz mesmo? voz se repete de 70 a 400 vezes por segundo; teclado, sopro e ventilador não
+  ehVoz(d, r) {
+    const N = 720, a0 = r / 400 | 0, a1 = r / 72 | 0, L = []; for (let o = 0; o + N + a1 < d.length; o += N) { let s = 0; for (let i = 0; i < N; i += 2) s += d[o + i] * d[o + i]; L.push([s, o]) } L.sort((a, b) => b[0] - a[0]); const T = L.slice(0, 10); let ok = 0;
+    for (const [, o] of T) { let m = 0; for (let l = a0; l <= a1; l += 2) { let s = 0, e0 = 1e-9, e1 = 1e-9; for (let i = 0; i < N; i += 3) { const a = d[o + i], b = d[o + i + l]; s += a * b; e0 += a * a; e1 += b * b } const c = s / Math.sqrt(e0 * e1); if (c > m) m = c } if (m > .5) ok++ } return T.length ? ok / T.length : 0
+  },
+  guarda(id, L, voz, t, r) {
+    if (voz < 22 || !this.rel) return; const n = L.length * 256, d = new Float32Array(n); L.forEach((q, i) => d.set(q, i * 256)); const son = this.ehVoz(d, r); if (son < .3) return;
+    let pi = 0, s = 0; for (const v of d) { pi = Math.max(pi, Math.abs(v)); s += v * v } const rms = Math.sqrt(s / n), dur = n / r, g = Math.min(.92 / (pi || 1), .13 / (rms || 1)), D = new Int16Array(n), fi = r * .006 | 0, fo = r * .05 | 0;
+    for (let i = 0; i < n; i++) D[i] = d[i] * g * Math.min(1, i / fi, (n - i) / fo) * 32767; const B = this.B.get(id) || []; this.B.set(id, B); B.push({ t, d: D, r, dur, nota: son * (dur < .45 ? .6 : dur > 2.6 ? .75 : 1) * Math.min(1, .35 + rms * 14), uso: 0 });
+    if (B.length > this.MAX) { let k = 0, m = 9; B.forEach((q, i) => { const a = q.nota * (1 - .08 * (B.length - 1 - i)) - q.uso * .25; if (i < B.length - 1 && a < m) { m = a; k = i } }); B.splice(k, 1) }
+  },
+  // ---------- quem pode ----------
+  passo(P, dt) {
+    this.rel = P.S.t + .001; this.toca9(P, dt); if ((this.t -= dt) > 0) return; this.t = .5; const s = Voz.sala; if (!s || P.S.ph || P.cfg.mode === 4) { if (this.E.size) for (const id of [...this.E.keys()]) this.larga(id); return }
+    const ok = new Set; for (const p of window.__breu?.Net.pares() || []) if (p.presence.l?.[3] !== 0) ok.add(p.peer);
+    for (const id of new Set([...this.E.keys(), ...this.B.keys()])) if (!ok.has(id) || id !== s.eu && this.E.has(id) && this.E.get(id).no !== Voz.L.get(id)?.m) { this.larga(id); if (!ok.has(id)) this.B.delete(id) }
+    for (const r of P.cfg.ro) if (r.peer && ok.has(r.peer) && P.S.acts.find(a => a.id === r.id)?.k === 's') { if (r.peer === s.eu) { if (Voz.porta && Voz.mic) this.ouve(r.peer, Voz.porta) } else { const q = Voz.L.get(r.peer); if (q?.ok && q.m) this.ouve(r.peer, q.m) } }
+  },
+  fim() { for (const id of [...this.E.keys()]) this.larga(id); for (const h of [...this.vivos]) this.cala(h); this.B.clear(); this.ult = {}; this.rel = 0; this.t = 0 },
+  tem(id) { return !!this.B.get(id)?.length },
+  // o anfitrião escolhe o pedaço; todos acham o mesmo pela hora em que foi dito
+  sorteia(id) { const B = this.B.get(id); if (!B?.length) return 0; let m = null, k = -1; for (const q of B) { const v = (q.nota + .25) * (.35 + Math.random()) / (1 + q.uso * 1.6) * (this.ult[id] === q.t && B.length > 1 ? .15 : 1); if (v > k) { k = v; m = q } } this.ult[id] = m.t; return Math.round(m.t * 10) },
+  acha(id, tk) { const B = this.B.get(id); if (!B?.length) return null; let m = null, d = 1e9; for (const q of B) { const e = Math.abs(q.t - tk / 10); if (e < d) { d = e; m = q } } return d < 2.2 ? m : B.reduce((p, q) => q.nota > p.nota ? q : p) },
+  // ---------- falar ----------
+  // começa igual ao amigo e escorrega no fim: a voz desce e fica rouca. No Difícil quase não dá para perceber
+  torce(q, dif) {
+    const r = q.r, x = q.d, n = x.length, cai = [.34, .29, .13][dif], ron = [.6, .5, .2][dif], ini = .52 + Math.random() * .2, v0 = [.95, .955, .985][dif] + Math.random() * .01, M = Math.ceil(n * 1.35) + 512, o = new Float32Array(M), c = Som.c; let p = 0, i = 0, f = 0;
+    for (; i < M && p < n - 2; i++) { const u = p / n, k = u < ini ? 0 : (u - ini) / (1 - ini), a = p | 0, e = p - a, s = (x[a] * (1 - e) + x[a + 1] * e) / 32768; f += 6.2832 * (34 + 9 * k) / r; o[i] = s * (1 - ron * k * (.5 + .5 * Math.sin(f))) * (1 + .5 * k); p += v0 * (1 - cai * k * k) }
+    const m = Math.min(i, M), b = c.createBuffer(1, m, r), ev = []; b.getChannelData(0).set(o.subarray(0, m)); const w = r * .03 | 0; for (let j = 0; j < m; j += w) { let z = 0; for (let k = j; k < Math.min(m, j + w); k += 4) z = Math.max(z, Math.abs(o[k])); ev.push(Math.min(1, z * 2.4)) } return { b, ev }
+  },
+  // P: partida; a: quem fala (o bicho); cod: de quem é a voz e a hora do pedaço
+  toca(P, x, z, a, cod) {
+    const c = Som.c, id = Math.floor(cod / 1e6), r = P.cfg.ro.find(r => r.id === id); if (!c || !r?.peer) return null; const q = this.acha(r.peer, cod % 1e6); if (!q) return null; q.uso++;
+    const { b, ev } = this.torce(q, P.cfg.dif), s = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(), pn = c.createPanner(), e = c.createGain(), o = c.createGain(); s.buffer = b; lp.type = 'lowpass'; lp.frequency.value = 9000; lp.Q.value = .3; g.gain.value = 0; pn.panningModel = 'HRTF'; pn.distanceModel = 'linear'; pn.rolloffFactor = 0; e.gain.value = 0; o.gain.value = 1.5 * Voz.vol;
+    s.connect(lp); lp.connect(g); g.connect(pn); pn.connect(o); g.connect(e); o.connect(Som.out || c.destination); if (Som.rev) e.connect(Som.rev); const h = { s, lp, g, pn, e, o, ev, x, z, a, id, t: 0, dur: b.duration, ouve: 0, nome: r.name }; this.vivos.add(h); this.lugar(P, h, .001); s.start(c.currentTime + .03); s.onended = () => this.cala(h); return h
+  },
+  cala(h) { if (!this.vivos.delete(h)) return; try { h.s.stop() } catch { } for (const k of ['s', 'lp', 'g', 'pn', 'e', 'o']) h[k].disconnect(); if (h.m) h.m.bo9 = undefined },
+  lugar(P, h, tc) {
+    const v = P.vs[0], w = P.w, c = v.cam, C0 = c.position, y = c.rotation.y, m = gfx9()?.models.get(h.a), t = Som.c.currentTime; if (m) { h.x = m.x; h.z = m.z; h.m = m } const dx = h.x - C0.x, dz = h.z - C0.z, dy = 1.7 - C0.y, d = Math.hypot(dx, dy, dz) || 1, pa = d > 1.5 && !w.see(C0.x, C0.z, h.x, h.z), R = pa ? this.PAREDE : this.LONGE, k = d < 1.6 ? 1 : Math.max(0, 1 - (d - 1.6) / (R - 1.6)), eu = v.mon && v.id === h.a, ga = eu ? .3 : w.fundoV ? 0 : Math.pow(k, 1.5) * (pa ? .85 : 1);
+    h.ouve = ga; h.ouve9 = Math.max(h.ouve9 || 0, ga); h.g.gain.setTargetAtTime(ga, t, tc); h.lp.frequency.setTargetAtTime(pa ? 1700 : 15000 - 9500 * Math.min(1, d / this.LONGE), t, tc); h.e.gain.setTargetAtTime((w.fora(C0.x, C0.z) ? .05 : .2) * ga, t, tc); const l = Math.max(d, .1); Voz.poe(h.pn, (dx * Math.cos(y) - dz * Math.sin(y)) / l, dy / l, (dx * Math.sin(y) + dz * Math.cos(y)) / l, t)
+  },
+  toca9(P, dt) { for (const h of [...this.vivos]) { h.t += dt; if (h.t > h.dur + 1) { this.cala(h); continue } this.lugar(P, h, .08); if (h.m) h.m.bo9 = h.ev[Math.min(h.ev.length - 1, h.t / .03 | 0)] * .9 } }
+};
+// ---------- regras (só no aparelho do anfitrião) ----------
+const IMITA9 = 20; // segundos que o amigo de bicho espera para imitar de novo
+{
+  const P = Sim.prototype, r0 = P.rules, m0 = P.monster, s0 = P.solta;
+  // ini: quando começa; cd: de quanto em quanto tempo; vez: quantas vezes chama antes de desistir
+  const ISCA = { ini: [70, 55, 38], cd: [[100, 170], [75, 135], [45, 90]], vez: [2, 2, 3] };
+  // de quem dá para imitar agora: [{ id, tk, st }]
+  P.vozes = function () { const S = this.S; return S.acts.filter(a => a.k === 's' && a.hu && a.peer && Imita.tem(a.peer)).map(a => ({ id: a.id, st: a.st, peer: a.peer })) };
+  const cod = v => v.id * 1e6 + Imita.sorteia(v.peer);
+  P.rules = function (dt) { r0.call(this, dt); this.isca(dt) };
+  // um bicho à toa vai para um canto escuro perto de alguém e chama com a voz de um amigo
+  P.isca = function (dt) {
+    const S = this.S, w = this.w, dif = this.cfg.dif; if (S.ph) return; this.isT = (this.isT ?? ISCA.ini[dif] * (.8 + Math.random() * .5)) - dt; if (this.isT > 0) return; this.isT = 3; const V = this.vozes(); if (!V.length) return;
+    const G = S.acts.filter(a => a.k === 's' && a.hu && !a.st && a.hd < 0 && !a.lg && !a.mt && !a.T.inv), M = S.acts.filter(m => m.k === 'm' && !m.hu && !m.T.stun && !m.lg && /^(pat|busca)$/.test(m.ai.m) && !m.ai.isca && !(m.ai.per > .2) && m.ai.pull == null && m.ai.abre == null); let m = null, a = null, bd = 34;
+    for (const q of M) for (const b of G) { const d = dist(q, b); if (d > 5 && d < bd && V.some(v => v.id !== b.id)) { bd = d; m = q; a = b } } if (!m) return;
+    // canto fora da vista, longe de quem está junto
+    const bom = (x, z) => { const d = hyp(x - a.x, z - a.z); return d > 7 && d < 16 && (!w.see(x, z, a.x, a.z) || d > 10.5 && !this.claro({ x, z })) && !G.some(b => b !== a && hyp(b.x - x, b.z - z) < 5) }; let p = bom(m.x, m.z) ? [m.x, m.z] : null, bs = -1e9;
+    if (!p) for (let i = 0; i < 70; i++) { const f = w.free[Math.random() * w.free.length | 0], x = f % W + .5, z = (f / W | 0) + .5; if (!bom(x, z) || !w.alc(x, z)) continue; const s = (w.see(x, z, a.x, a.z) ? 0 : 7) - hyp(x - m.x, z - m.z) * .6 + Math.random() * 4; if (s > bs) { bs = s; p = [x, z] } } if (!p) return;
+    const L = V.filter(v => v.id !== a.id), v = L[Math.random() * L.length | 0], A = m.ai; A.isca = { f: 0, x: p[0], z: p[1], a: a.id, v: v.id, t: S.t, n: 0 }; A.m = 'pat'; A.goal = p; A.path = null; A.wait = 0; A.oc = null; A.surdo = Math.max(A.surdo || 0, S.t + 16); m.vz = Math.max(m.vz || 0, 30); const [q0, q1] = ISCA.cd[dif]; this.isT = q0 + Math.random() * (q1 - q0)
+  };
+  P.monster = function (m, dt) {
+    const A = m.ai, I = A.isca; m0.call(this, m, dt); if (!I) return; const S = this.S, a = this.act(I.a), para = () => { A.isca = null; A.wait = 0; A.goal = null; A.path = null };
+    if (/^(chase|cerco|inv)$/.test(A.m) || m.T.stun || A.pull != null || A.abre != null) { A.isca = null; return } if (!a || a.st || a.hd >= 0 || a.lg || S.t - I.t > 48) { para(); return }
+    if (!I.f) { if (hyp(m.x - I.x, m.z - I.z) > 1.3 && S.t - I.t < 20) { if (!A.goal) { A.goal = [I.x, I.z]; A.wait = 0 } return } I.f = 1; I.c = S.t + .6 }
+    // parado no canto, virado para a pessoa. Se alguém está olhando para ele, não adianta fingir
+    A.goal = A.goal || [I.x, I.z]; A.wait = .4; A.oc = null; m.yaw += angDiff(yawTo(a.x - m.x, a.z - m.z), m.yaw) * Math.min(1, dt * 3); if (S.t < I.c) return;
+    if (dist(a, m) > 21) { para(); this.isT = Math.min(this.isT, 14); return } // a pessoa foi embora: ninguém ouviria
+    if (I.n >= ISCA.vez[this.cfg.dif]) { para(); A.m = 'pat'; A.goal = this.w.nearFree(a.x + (Math.random() - .5) * 8, a.z + (Math.random() - .5) * 8); return }
+    if (S.acts.some(b => b.k === 's' && !b.st && dist(b, m) < 9 && Math.abs(angDiff(yawTo(m.x - b.x, m.z - b.z), b.yaw)) < .7 && this.w.see(b.x, b.z, m.x, m.z))) { para(); return }
+    const v = this.vozes().find(v => v.id === I.v) || this.vozes().find(v => v.id !== a.id); if (!v) { para(); return } I.n++; I.c = S.t + 5 + Math.random() * 3.5; A.surdo = Math.max(A.surdo || 0, S.t + 6); this.ev('imita', m.x, m.z, m.id, cod(v))
+  };
+  // um amigo de bicho também imita: escolhe na sorte a voz de alguém que já falou
+  P.solta = function (a) { if (a.k !== 'm') return s0.call(this, a); const S = this.S; if (!a.hu || a.st || a.T.stun || S.t < S.sol || S.t < (a._im || 0)) return; const V = this.vozes(); if (!V.length) { a._im = S.t + 1.5; this.ev('imita0', a.x, a.z, a.id); return } a._im = S.t + IMITA9; this.ev('imita', a.x, a.z, a.id, cod(V[Math.random() * V.length | 0])) };
+}
