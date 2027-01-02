@@ -1,0 +1,87 @@
+// Ranking da semana da Noite sem fim. O jogo manda o tempo pelo mesmo serviço que junta as salas online; aqui o bot confere, guarda e mostra no canal.
+'use strict';
+const { Soquete } = require('./rede.js'), { P } = require('./disc.js'), L = require('./plano.js'), crypto = require('crypto');
+const { COR, SITE, txt, risco, caixa, fila, lk, CINZA } = L;
+const ID = 'noitedobreu-placar-1', SEMANA = 604800, FOLGA = 1800, TOPO = 10, CHEIO = 400;
+// a mesma conta do jogo: a semana vira na segunda-feira, à meia-noite de Brasília
+const semana = (t = Date.now()) => Math.floor((t / 1000 - 10800 - 345600) / SEMANA), vira = s => (s + 1) * SEMANA + 345600 + 10800;
+const hora = t => { t = Math.max(0, t | 0); const h = t / 3600 | 0, m = (t / 60 | 0) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${String(m).padStart(2, '0')}:${s}` };
+const dia = s => { const d = new Date((s - 10800) * 1000); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}` };
+// apelido: sem quebra de linha, sem letra invisível, sem link e curto
+const nick = s => (typeof s === 'string' ? s.slice(0, 200) : '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').replace(/https?:|discord\.\w+|\.gg/gi, '').trim().slice(0, 16) || 'Sem nome';
+const ordena = o => Object.values(o || {}).sort((a, b) => b.t - a.t || a.em - b.em);
+
+class Placar {
+  constructor(bot, url) { this.bot = bot; this.url = url || 'wss://0.peerjs.com/peerjs?key=peerjs'; this.no = false; this.quedas = 0; this.freio = new Map(); this.conta = 0 }
+  get d() { const d = this.bot.d.rk ??= {}; d.w ??= {}; d.segredo ??= crypto.randomBytes(32).toString('hex'); d.passe ??= crypto.randomBytes(8).toString('hex'); d.usados ??= {}; d.fora ??= {}; return d }
+  // muitos tempos podem chegar juntos: guarda a memória no máximo a cada 15 segundos
+  suja(ja) { this.bot.sujo = true; if (ja) return this.bot.guarda(); this._tg ??= setTimeout(() => { this._tg = null; if (!this.fim) this.bot.guarda() }, 15000) }
+
+  // ---------- conversa com o jogo ----------
+  liga() { if (this.fim || this.d.off || this.ws) return; const d = this.d, w = this.ws = new Soquete(`${this.url}&id=${ID}&token=${d.passe}&version=1.5.4`, { 'User-Agent': `NoiteDoBreuBot (+${SITE})`, Origin: SITE }), meu = () => this.ws === w; let bate = 0;
+    w.onmessage = ev => { if (!meu()) return; let m; try { m = JSON.parse(ev.data) } catch { return } if (m.type === 'OPEN') { this.no = true; this.quedas = 0; bate = setInterval(() => w.send('{"type":"HEARTBEAT"}'), 20000) } else if (m.type === 'OFFER' && ev.data.length < 2500 && typeof m.src === 'string' && m.payload?.p === 1) { let r; try { r = this.atende(m.payload) } catch (e) { this.bot.diz('Ranking: ' + e.message) } if (r) w.send(JSON.stringify({ type: 'ANSWER', dst: m.src, payload: { ...r, r: m.payload.r | 0 } })) } else if (m.type === 'ID-TAKEN' || m.type === 'ERROR' || m.type === 'INVALID-KEY') { this.ocupado = m.type === 'ID-TAKEN'; w.close() } };
+    w.onclose = () => { clearInterval(bate); if (!meu()) return; this.ws = null; this.no = false; if (this.fim || this.d.off) return; this.quedas++; this._tl = setTimeout(() => this.liga(), Math.min(300000, 3000 * 2 ** Math.min(this.quedas, 7)) * (.7 + Math.random() * .6)) }
+  }
+  corta() { clearTimeout(this._tl); const w = this.ws; this.ws = null; this.no = false; try { w?.close() } catch { } }
+  desliga() { this.fim = true; clearTimeout(this._tg); clearTimeout(this._tm); this.corta() }
+
+  // ---------- bilhete: diz quando a partida começou, e só o bot sabe fazer um ----------
+  selo(c, pid) { return crypto.createHmac('sha256', this.d.segredo).update(c + '|' + pid).digest('base64url').slice(0, 16) }
+  bilhete(pid) { const c = Math.floor(Date.now() / 1000).toString(36) + '.' + crypto.randomBytes(6).toString('base64url'); return c + '.' + this.selo(c, pid) }
+  abre(b, pid) { const q = typeof b === 'string' ? b.slice(0, 90).split('.') : []; if (q.length !== 3) return null; const c = q[0] + '.' + q[1], s = Buffer.from(this.selo(c, pid)), v = Buffer.from(q[2]); if (s.length !== v.length || !crypto.timingSafeEqual(s, v)) return null; const t = parseInt(q[0], 36); return t > 0 ? { t, n: q[1] } : null }
+  calma(k, s) { const a = Date.now(), t = this.freio.get(k) || 0; if (a < t) return true; if (this.freio.size > 3000) for (const [q, v] of this.freio) if (v < a) this.freio.delete(q); this.freio.set(k, a + s * 1000); return false }
+  atende(m) {
+    const agora = Date.now(), pid = typeof m.pid === 'string' && /^[a-z0-9]{12}$/.test(m.pid) ? m.pid : ''; if (agora > (this._sg || 0)) { this._sg = agora + 1000; this.conta = 0 } if (++this.conta > 40) return null;
+    if (m.q === 'ver') return { v: this.lista(pid) }; if (!pid) return null;
+    if (m.q === 'ini') return this.calma('i' + pid, 2) ? null : { b: this.bilhete(pid) };
+    if (m.q === 'fim') { if (this.calma('f' + pid, 3)) return null; const r = this.chegou(m, pid); return { ...r, v: this.lista(pid) } } return null
+  }
+  // confere o tempo e guarda o melhor de cada um. Devolve { pos } ou { er }
+  chegou(m, pid) {
+    const d = this.d, b = this.abre(m.b, pid), agora = Math.floor(Date.now() / 1000); if (!b) return { er: 'bilhete' }; if (d.usados[b.n]) return { pos: this.pos(pid, m) }; const s = semana(b.t * 1000), off = Math.max(0, Math.min(90, m.off | 0)); let t = Math.floor(Number(m.t)); if (!(t >= 30 && t < 86400)) return { er: 'tempo' };
+    if (t > agora - b.t + off + 4) return { er: 'tempo' }; if (s !== (m.sem | 0) || !this.aberta(s)) return { er: 'semana' }; if (d.fora[pid] === s) return { er: 'fora' };
+    const nomes = (Array.isArray(m.nomes) ? m.nomes : []).slice(0, 8).map(nick), w = d.w[s] ??= { s: {}, g: {} }; if (!nomes.length) nomes.push('Sem nome'); d.usados[b.n] = agora;
+    const so = nomes.length < 2, k = so ? pid : crypto.createHash('sha1').update(nomes.map(n => n.toLowerCase()).sort().join('\n')).digest('hex').slice(0, 16), o = so ? w.s : w.g, v = o[k], lider = ordena(o)[0]; if (!v || t > v.t) o[k] = { n: so ? nomes[0] : nomes.join(', '), t, em: agora, p: pid }; else if (so && v.n !== nomes[0]) v.n = nomes[0];
+    const L2 = ordena(o); for (const [q, x] of Object.entries(o)) if (Object.keys(o).length > CHEIO && x === L2.at(-1)) delete o[q]; for (const [q, x] of Object.entries(d.usados)) if (agora - x > 9 * 86400) delete d.usados[q]; this.suja(); if (s === semana()) { if (t >= 60 && L2[0] === o[k] && (!lider || lider !== v && t > lider.t || lider === v && t > v.t)) this.novoLider = { k: so ? 's' : 'g', n: o[k].n, t, de: lider && lider !== v ? lider.n : '' }; this.mexeu() } return { pos: L2.indexOf(o[k]) + 1 }
+  }
+  pos(pid, m) { const w = this.d.w[m.sem | 0]; if (!w) return 0; const so = !(Array.isArray(m.nomes) && m.nomes.length > 1), l = ordena(so ? w.s : w.g); return l.findIndex(x => x.p === pid) + 1 }
+  aberta(s) { const a = semana(); return s === a || s === a - 1 && Date.now() / 1000 < vira(s) + FOLGA }
+  lista(pid) { const s = semana(), w = this.d.w[s] || {}, f = o => ordena(o).slice(0, TOPO).map(x => x.p === pid ? [x.n, x.t, 1] : [x.n, x.t]); return { sem: s, s: f(w.s), g: f(w.g) } }
+
+  // ---------- no Discord ----------
+  lugar(s) { return L.NOITE.lugar(s) } bicho(s) { return L.NOITE.bicho(s) }
+  linhas(l, n = TOPO) { const E = this.bot.em, M = ['ouro', 'prata', 'bronze']; return l.slice(0, n).map((x, i) => `${i < 3 ? E.t(M[i]) : `\`${String(i + 1).padStart(2)}\``} **${this.bot.escapa(x.n)}** \`${hora(x.t)}\``).join('\n') }
+  quadro(botoes = true) {
+    const E = this.bot.em, s = semana(), w = this.d.w[s] || {}, a = ordena(w.s), g = ordena(w.g);
+    return caixa(COR.luz, L.faixa('ranking'), txt(`## ${E.t('trofeu')} Ranking da Noite sem fim\nEsta semana é ${this.lugar(s)[0]} **${this.lugar(s)[1]}**, e ${this.bicho(s).n.replace(/^[OA] /, c => c.toLowerCase())} ${E.t(this.bicho(s).e)} chega primeiro. A lista zera <t:${vira(s)}:R>.`), risco(),
+      txt(`### ${E.t('lanterna')} Sozinho\n${a.length ? this.linhas(a) : 'Ninguém ainda. O primeiro lugar está vago.'}`), txt(`### ${E.t('gente')} Com amigos\n${g.length ? this.linhas(g) : 'Nenhuma turma ainda. O primeiro lugar está vago.'}`), risco(),
+      txt(`Para entrar na lista, abra o jogo, escolha **Noite sem fim** e aguente o quanto der. Atualizado <t:${Math.floor(Date.now() / 1000)}:R>.`), botoes ? fila(lk('Baixar o jogo', SITE + '/#baixar', E.b('baixar'))) : null)
+  }
+  campeoes(s) { const E = this.bot.em, w = this.d.w[s] || {}, a = ordena(w.s), g = ordena(w.g); return caixa(COR.cobre, txt(`## ${E.t('trofeu')} Campeões da semana\n**${this.lugar(s)[1]}**, de ${dia(vira(s) - SEMANA)} a ${dia(vira(s) - 60)}.${a.length ? `\n\n**Sozinho**\n${this.linhas(a, 3)}` : ''}${g.length ? `\n\n**Com amigos**\n${this.linhas(g, 3)}` : ''}`)) }
+  canal() { const c = this.bot.ch.ranking; return c && this.bot.casa.posso(c, P.Ver | P.Escrever) ? c : null }
+  // o canal só é criado uma vez. Se o dono apagar, fica apagado (dá para criar de novo pelo /painel)
+  async cria(forca) {
+    const b = this.bot, d = this.d; if (b.ch.ranking) { if (!d.fez) { d.fez = 1; this.suja() } return b.ch.ranking } if (d.fez && !forca) return null; const s = L.CANAIS.find(s => s.c.some(c => c.k === 'ranking')), x = s.c.find(c => c.k === 'ranking'), cat = b.ch['cat:' + s.k], ao = b.ch.painel, po = b.regra(s, x).map(([id, type, a, n]) => ({ id, type, allow: String(a), deny: String(n) }));
+    const n = await b.pede('POST', `/guilds/${b.casa.id}/channels`, { corpo: { name: x.nome, type: 0, topic: x.assunto, ...(cat ? { parent_id: cat.id } : {}), permission_overwrites: po } }); b.casa.avisa('CHANNEL_CREATE', n); b.acha();
+    // logo depois do painel: só empurra quem vem embaixo, no mesmo grupo
+    if (cat && ao?.parent_id === cat.id) { const l = [...b.casa.canais.values()].filter(c => c.parent_id === cat.id && [0, 5, 15].includes(c.type) && c.id !== n.id).sort((p, q) => p.position - q.position || (BigInt(p.id) < BigInt(q.id) ? -1 : 1)), at = l.findIndex(c => c.id === ao.id), ps = [b.casa.canais.get(n.id), ...l.slice(at + 1)].map((c, i) => ({ id: c.id, position: ao.position + 1 + i })); await b.pede('PATCH', `/guilds/${b.casa.id}/channels`, { corpo: ps }).then(() => { for (const q of ps) b.casa.canais.get(q.id).position = q.position }).catch(e => b.diz('Ordem do ranking: ' + e.message)) }
+    d.fez = 1; d.msg = ''; this.suja(1); b.diz('Canal criado: ' + x.nome); return b.ch.ranking
+  }
+  // o quadro é uma mensagem só, que vai mudando
+  mexeu(ms = 12000) { this._tm ??= setTimeout(() => { this._tm = null; if (!this.fim) this.pinta().catch(e => this.bot.diz('Ranking: ' + e.message)) }, ms) }
+  async pinta(novo) {
+    const c = this.canal(), d = this.d; if (!c) return; this.pintou = Date.now(); if (d.msg && novo) { await this.bot.pede('DELETE', `/channels/${c.id}/messages/${d.msg}`).catch(() => { }); d.msg = '' }
+    if (d.msg && d.cn === c.id) try { await this.bot.troca(c.id, d.msg, [this.quadro()]) } catch (e) { if (e.code !== 10008) throw e; d.msg = '' } if (!d.msg || d.cn !== c.id) { d.msg = (await this.bot.manda(c.id, [this.quadro()], { quieto: true })).id; d.cn = c.id; this.suja(1) }
+    // quem tomou o primeiro lugar ganha um aviso. Só fica o último
+    const q = this.novoLider; if (q && Date.now() - (d.avT || 0) > 240000) { this.novoLider = null; d.avT = Date.now(); if (d.av) await this.bot.pede('DELETE', `/channels/${c.id}/messages/${d.av}`).catch(() => { }); d.av = (await this.bot.manda(c.id, [caixa(COR.luz, txt(`${this.bot.em.t('ouro')} **${this.bot.escapa(q.n)}** ${q.k === 's' ? 'está em primeiro lugar: aguentou' : 'estão em primeiro lugar com amigos: aguentaram'} **${hora(q.t)}**${q.de ? ` e ${q.k === 's' ? 'passou' : 'passaram'} **${this.bot.escapa(q.de)}**` : ''}. Quem tira?`))])).id; this.suja(1) } else if (q) this.mexeu(60000)
+  }
+  // na segunda-feira: campeões, e a lista começa de novo embaixo
+  async relogio() {
+    const d = this.d, a = semana(), agora = Date.now() / 1000; for (const s of Object.keys(d.w).map(Number).sort((x, y) => x - y)) if (s < a && agora >= vira(s) + FOLGA) { const w = d.w[s], tem = Object.keys(w.s).length + Object.keys(w.g).length, c = this.canal(); if (tem && c && s === a - 1) { await this.bot.manda(c.id, [this.campeoes(s)]); if (d.av) { await this.bot.pede('DELETE', `/channels/${c.id}/messages/${d.av}`).catch(() => { }); d.av = '' } delete d.w[s]; this.suja(1); await this.pinta(true) } else { delete d.w[s]; this.suja(1); if (c) await this.pinta() } }
+    for (const [p, s] of Object.entries(d.fora)) if (s < a - 1) { delete d.fora[p]; this.suja() } if (!this.pintou || Date.now() - this.pintou > 36e5) await this.pinta()
+  }
+  // tira alguém da lista. Esse aparelho só volta na outra semana
+  tira(k) { const s = semana(), w = this.d.w[s]; if (!w) return null; const [o, i] = [k[0] === 's' ? w.s : w.g, k.slice(1)], x = o?.[i]; if (!x) return null; delete o[i]; this.d.fora[x.p] = s; this.novoLider = null; this.suja(1); this.mexeu(500); return x.n }
+  opcoes() { const w = this.d.w[semana()] || {}, f = (o, t, e) => Object.entries(o || {}).sort((a, b) => b[1].t - a[1].t).slice(0, 12).map(([k, x]) => ({ label: x.n.slice(0, 90), value: t + k, description: `${t === 's' ? 'Sozinho' : 'Com amigos'}, ${hora(x.t)}`, emoji: this.bot.em.b(e) })); return [...f(w.s, 's', 'lanterna'), ...f(w.g, 'g', 'gente')] }
+}
+module.exports = { Placar, semana, vira, hora, nick };

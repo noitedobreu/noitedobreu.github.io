@@ -17,8 +17,8 @@ function pacote(json, arqs) { const L = '----breu' + crypto.randomBytes(12).toSt
 
 // WebSocket de cliente, só o que o Discord usa
 class Soquete {
-  constructor(url) {
-    this.readyState = 0; const u = new URL(url), chave = crypto.randomBytes(16).toString('base64'), q = this.q = (u.protocol === 'wss:' ? https : http).request({ host: u.hostname, port: u.port || (u.protocol === 'wss:' ? 443 : 80), path: u.pathname + u.search, headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': chave } }); const t = setTimeout(() => q.destroy(new Error('demorou demais')), 20000);
+  constructor(url, cabeca = {}) {
+    this.readyState = 0; const u = new URL(url), chave = crypto.randomBytes(16).toString('base64'), q = this.q = (u.protocol === 'wss:' ? https : http).request({ host: u.hostname, port: u.port || (u.protocol === 'wss:' ? 443 : 80), path: u.pathname + u.search, headers: { ...cabeca, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': chave } }); const t = setTimeout(() => q.destroy(new Error('demorou demais')), 20000);
     q.on('response', r => { r.resume(); this._fecha(1006) }); q.on('error', () => { clearTimeout(t); this._fecha(1006) });
     q.on('upgrade', (r, s, resto) => {
       clearTimeout(t); if (r.headers['sec-websocket-accept'] !== crypto.createHash('sha1').update(chave + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')) { s.destroy(); return this._fecha(1006) } if (this.readyState === 3) return s.destroy();

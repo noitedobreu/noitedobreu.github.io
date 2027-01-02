@@ -1,0 +1,23 @@
+// Salvamento sozinho: guarda a partida de quem joga só, nas horas calmas, e deixa continuar do mesmo ponto.
+const Salva = {
+  k: 'breu_partida', t: 14,
+  pode(G) { return !!(G && G.sim && !G.cfg.sf && !G.on9 && !G.S.ph && G.S.acts.some(a => a.id === G.ctl[0].id && !a.st)) },
+  // de tempo em tempo e logo depois de algo importante, mas nunca com o bicho em cima
+  passo(G, dt) { if (!this.pode(G)) return; this.t -= dt; if (this.t > 0) return; const c = G.ctl[0], S = G.S; if (S.acts.some(m => m.k === 'm' && (m.fx & FX.chase || hyp(m.x - c.x, m.z - c.z) < 9)) || c.lg && c.el < 1 || G.vs[0].scare > 0) { this.t = 2; return } this.t = 14; this.guarda(G) },
+  logo() { this.t = Math.min(this.t, 1.2) },
+  guarda(G) {
+    if (!this.pode(G)) return; const S = G.S, s = G.sim, c = G.ctl[0], lim = (k, v) => k === 'path' || k === 'ev' || k === 'zones' || k[0] === '_' && k !== '_h' || typeof v === 'function' ? undefined : v;
+    try { localStorage[this.k] = JSON.stringify({ v: 10, cfg: G.cfg, em: Date.now(), S, s: { ftm: s.ftm, fnl: s.fnl, fnx: s.fnx, memo: s.memo, _h: s._h, as: s.as }, c: { st: c.st, luz: c.luz, sl: c.sl, cr: c.cr, pit: c.pit, exp: this.bits(c.exp) }, p: { cod: G.pista.cod, docs: [...G.pista.docs], lidos: [...G.pista.lidos], pc: G.pista.pc }, m: G.marca9 }, lim); G.salvo = 1 } catch { }
+  },
+  bits(a) { let s = ''; for (let i = 0; i < a.length; i += 6) { let v = 0; for (let k = 0; k < 6; k++) v |= (a[i + k] ? 1 : 0) << k; s += String.fromCharCode(48 + v) } return s },
+  abre(s, n) { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = (s.charCodeAt(i / 6 | 0) - 48) >> i % 6 & 1; return a },
+  le() { try { const q = JSON.parse(localStorage[this.k] || 'null'); return q && q.v === 10 && q.cfg && q.S ? q : null } catch { return null } },
+  apaga() { try { delete localStorage[this.k] } catch { } },
+  // põe tudo de volta no mundo que acabou de ser criado com a mesma semente
+  aplica(G, q) {
+    const S = G.S, w = G.w, s = G.sim, acts = S.acts; for (const k in q.S) if (!/^(acts|ev|items|doors|zones|cx)$/.test(k)) S[k] = q.S[k]; S.ev = []; S.zones = []; S.cx = q.S.cx || [];
+    q.S.items.forEach((it, i) => { if (S.items[i]) Object.assign(S.items[i], it) }); for (let i = q.S.items.length; i < S.items.length; i++) S.items[i].s = 2; q.S.doors.forEach((d, i) => { if (S.doors[i] !== d) { S.doors[i] = d; w.setDoor(i, d, false, S.dl?.[i]) } });
+    for (const v of q.S.acts) { let a = acts.find(b => b.id === v.id); if (!a && v.k === 'm') a = s.add({ id: v.id, k: 'm', mi: v.mi, name: v.name }, w.mspawn, 0); if (!a) continue; const T = a.T; Object.assign(a, v, { T, ai: { m: 'pat', mem: 0, th: 0 }, tp: [a.tp[0], v.x, v.z], pr: 0 }); T.arma = v.T?.arma || 0; if (a.k === 'm') { a.T.stun = 6; if (hyp(a.x - q.S.acts[0].x, a.z - q.S.acts[0].z) < 14) { const p = w.nearFree(w.mspawn[0] + .5, w.mspawn[1] + .5); a.x = p[0]; a.z = p[1] } } if (a.lg) { a.lg = 0; a.el = 0; const l = v.lg === 1 ? w.poco : w.caixaA, p = w.nearFree(l.x + l.n[0] * 3, l.z + l.n[1] * 3); a.x = p[0]; a.z = p[1]; a.tp = [a.tp[0], a.x, a.z] } }
+    Object.assign(s, q.s); const ca = S.cao; if (ca && ca.ai) { Object.assign(ca, { ai: { m: 'pat' }, T: {}, ja9: null, run: null, ap: null, tg: -1, falsa: 0 }); if (ca.m !== CAO9.dorme) ca.m = CAO9.segue; s.cao = ca } else s.cao = ca === null && 'cao' in q.S ? null : undefined; const c = G.ctl[0]; Object.assign(c, { st: q.c.st, luz: q.c.luz, sl: q.c.sl, cr: q.c.cr }); if (q.c.exp) c.exp = this.abre(q.c.exp, W * H); G.pista.cod = q.p.cod; G.pista.docs = new Set(q.p.docs); G.pista.lidos = new Set(q.p.lidos); G.pista.pc = q.p.pc; G.marca9 = q.m || G.marca9; const eu = acts.find(a => a.id === c.id); G._gr = eu?.gr | 0; if (w.sV) w.sV.ab = S.cf ? 1 : 0; this.t = 14;
+  },
+};

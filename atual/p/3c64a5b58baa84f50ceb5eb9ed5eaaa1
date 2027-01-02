@@ -1,0 +1,69 @@
+// Noite sem fim: não tem saída. O lugar e o primeiro bicho mudam toda semana. Os outros vão chegando, todos ficam mais rápidos, e ganha quem aguenta mais tempo.
+const SF9 = {
+  CAP: 8, chega: [0, 150, 330, 540], luz: 120,
+  // a semana vira na segunda-feira, à meia-noite de Brasília
+  semana: (t = Date.now()) => Math.floor((t / 1000 - 10800 - 345600) / 604800), vira: s => ((s + 1) * 604800 + 345600 + 10800) * 1000,
+  lugar: s => [1, 3, 0, 2][(s % 4 + 4) % 4], bicho: s => ((s + Math.floor(s / 4)) % 4 + 4) % 4,
+  hora(t) { t = Math.max(0, t | 0); const h = t / 3600 | 0, m = (t / 60 | 0) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${String(m).padStart(2, '0')}:${s}` },
+  // o que não funciona nesta noite: saídas e lugares onde ele não alcança
+  NAO: /^(carro|cer|tun|ptab|pmot|hel|tor|sobe|desce|poc|sen)/
+};
+// peça de fuga não serve para nada aqui: vira comida, pilha e chumbinho. E sobra um estoque para os mantimentos que chegam depois
+World.prototype.semFim = function () {
+  const it = this.items, V = [['comida', 3], ['pilha', 0], ['mun', 4], ['comida', 0], ['pilha', 0], ['ferr', ROJAO.v]]; let n = 0; const vira = (i, [k, v]) => { i.k = k; i.v = v; delete i.pa };
+  for (const i of it) { if (i.lg) { i.s = 2; i.lg = 0; i.rs = 1; if (i.k !== 'comida' && i.k !== 'pilha') vira(i, V[n++ % 6]); continue } if (i.k === 'peca' || i.k === 'ferrugem' || i.k === 'boneca' || i.k === 'ferr' && (i.v >= 22 && i.v <= 27 || i.v === 30 || i.v === 34)) vira(i, i.cf ? ['mun', 9] : V[n++ % 6]) }
+  for (const q of [['comida', 1], ['comida', 2], ['comida', 4], ['pilha', 0], ['pilha', 0], ['mun', 4], ['mun', 5], ['ferr', ROJAO.v], ['ferr', ROJAO.v], ['grana', 20]]) it.push({ x: this.spawn[0] + .5, z: this.spawn[1] + .5, y: .02, k: q[0], v: q[1], s: 2, rs: 1 })
+};
+{
+  const P = Sim.prototype, r0 = P.rules, S0 = (a, b, k) => a + (b - a) * k;
+  P.rules = function (dt) { if (this.cfg.sf && this.S.t > 0 && !this.S.ph) this.semFim(dt); r0.call(this, dt) };
+  const reusa = (S, k) => { const L = S.items.filter(i => i.s === 2 && (k ? k(i) : /^(comida|pilha|mun|grana)$/.test(i.k))); return L[Math.random() * L.length | 0] }, poe = (it, x, z) => { it.s = 0; it.x = x; it.z = z; it.y = .02; it.lg = 0; it.by = null; it.mv = 1; it.g = it.c = it.cf = it.pa = undefined };
+  P.semFim = function (dt) {
+    const S = this.S, w = this.w, c = this.sf9 || (this.sf9 = { n: 1, cx: 80, rep: 30, g: S.ger.map(() => 0), hr: 0, ca: 660 }), mi = S.t / 60, G = S.acts.filter(a => a.k === 's' && !a.st), M = S.acts.filter(m => m.k === 'm'); if (!this.memo) this.memo = {};
+    // cada minuto pior
+    { const A = DIFS[1], B = DIFS[2], k = Math.min(1, mi / 10), D = {}; for (const q of ['ver', 'mem', 'ang', 'rea', 'luz', 'faro', 'puxa', 'surdo']) D[q] = S0(A[q], B[q], k); D.v = S0(A.v, 3.9, k); D.nome = A.nome; this.D = D; S.rage = Math.max(-.08, Math.min(.36, mi * .017) - .035 * S.pow) }
+    if (c.n < 4 && S.t > SF9.chega[c.n]) { const u = M.map(m => m.mi), L = [0, 1, 2, 3].filter(i => !u.includes(i)), q = L[Math.random() * L.length | 0]; if (q !== undefined) { this.add({ id: 50 + c.n, k: 'm', mi: q, name: MONS[q].nome }, w.mspawn, 0); this.ev('chegou', w.mspawn[0], w.mspawn[1], q) } c.n++ }
+    // gerador: dois minutos de luz, e com luz eles andam mais devagar
+    S.ger.forEach((v, i) => { if (v < 1) { c.g[i] = 0; return } if ((c.g[i] += dt) > SF9.luz) { c.g[i] = 0; S.ger[i] = .4; S.pow = Math.max(0, S.pow - 1); this.ev('caiu', w.ger[i].x, w.ger[i].z, 0, i) } });
+    // mantimentos com um sinalizador aceso do lado: todo mundo vê, e eles também
+    if ((c.cx -= dt) <= 0) {
+      c.cx = 100 + Math.random() * 25; let p = null, bs = -1e9; for (let i = 0; i < 70; i++) { const f = w.free[Math.random() * w.free.length | 0], x = f % W + .5, z = (f / W | 0) + .5, r = w.roomAt(x, z); if (!w.alc(x, z) || r && (r.sec || r.lock !== undefined) || w.solid(x + 1, z) || w.solid(x - 1, z) || w.solid(x, z + 1) || w.solid(x, z - 1)) continue; const d = Math.min(...G.map(a => hyp(a.x - x, a.z - z))); if (d < 12 || d > 46) continue; const s = Math.random() * 8 - Math.abs(d - 24) * .3; if (s > bs) { bs = s; p = [x, z] } }
+      if (p) { const Q = [i => i.k === 'comida', i => i.k === 'pilha', i => i.k === 'mun' || i.k === 'ferr' && i.v === ROJAO.v, ...(G.length > 1 ? [i => i.k === 'comida' || i.k === 'pilha', i => i.k === 'pilha'] : [])]; Q.forEach((f, i) => { const it = reusa(S, f); if (it) { const g = i / Q.length * 6.28 + .6; poe(it, p[0] + Math.cos(g) * .55, p[1] + Math.sin(g) * .55) } }); this.ev('mant', p[0], p[1]); S.mant = [p[0], p[1], S.t]; if (Math.random() < .5) this.alert(p[0], p[1]) } else c.cx = 8
+    }
+    // o que foi gasto volta a aparecer pelos cantos
+    if ((c.rep -= dt) <= 0) { c.rep = 28 + mi * 1.5; const it = reusa(S); if (it) for (let i = 0; i < 30; i++) { const f = w.free[Math.random() * w.free.length | 0], x = f % W + .5, z = (f / W | 0) + .5; if (!w.alc(x, z) || !w.roomAt(x, z) && Math.random() < .7 || G.some(a => hyp(a.x - x, a.z - z) < 11)) continue; poe(it, x, z); break } }
+    // uma hora do jogo viva vale uma vida
+    { const h = Math.floor(S.t / MIN_HORA); if (h > c.hr) { c.hr = h; for (const a of G) if (a.lives < VIDAS) { a.lives++; this.ev('curou', a.x, a.z, a.id) } } }
+    // quem fica parado no mesmo canto é farejado, até dentro do esconderijo
+    for (const a of G) { if (a.hu === false) continue; const q = a.cp9 || (a.cp9 = { x: a.x, z: a.z, t: 0 }); if (hyp(a.x - q.x, a.z - q.z) > 7) { q.x = a.x; q.z = a.z; q.t = 0 } else q.t += dt; if (q.t < 45) continue; q.t = 30; const L = M.filter(m => !m.hu && !m.T.stun && m.ai.m !== 'chase').sort((p, q) => dist(p, a) - dist(q, a)), m = L[0]; if (!m) continue; if (a.hd >= 0) { m.ai.abre = a.hd; m.ai.abreT = S.t + 32; m.ai.goal = null } else { m.ai.m = 'inv'; m.ai.goal = w.nearFree(a.x, a.z) } m.ai.path = null; m.ai.isca = null; m.ai.surdo = 0; m.ai.wait = 0; this.ev('parado9', a.x, a.z, a.id) }
+    // de madrugada, eles caçam juntos
+    if (S.t > c.ca) { c.ca = S.t + 150; for (const m of M) if (!m.hu && m.ai.m !== 'chase' && G.length) { const a = G[Math.random() * G.length | 0]; m.ai.m = 'inv'; m.ai.goal = w.nearFree(a.x, a.z); m.ai.path = null; m.ai.surdo = 0 } this.ev('caca9', 0, 0) }
+  };
+  const p0 = Sim.pack, u0 = Sim.unpack; Sim.pack = S => { const r = p0(S); if (S.mant) r.mt = S.mant.map(v => +v.toFixed(1)); return r }; Sim.unpack = (K, S, w, n) => { u0(K, S, w, n); S.mant = K.mt || null }
+}
+// ---------- na tela ----------
+const TelaSF = {
+  // o relógio no alto, o recorde e quanto falta para chegar mais um
+  passo(P, v, S, rec, dt) {
+    const e = v.eRl, t = Math.max(0, S.t); if (!e.firstChild) { v.el.classList.add('semfim'); e.innerHTML = '<b></b><span></span>' } const s = SF9.hora(t); if (e._s !== s) { e._s = s; e.firstChild.textContent = s; const n = S.acts.filter(a => a.k === 'm').length, px = SF9.chega[n], f = px ? px - t : 99, bt = rec > 0 && t > rec; e.lastChild.textContent = f > 0 && f < 46 ? `Mais um chega em ${f | 0}` : bt ? 'Recorde novo' : rec > 0 ? `Recorde ${SF9.hora(rec)}` : ''; e.classList.toggle('rec9', bt); e.classList.toggle('vem9', f > 0 && f < 46) }
+    // sinalizador do lado dos mantimentos, por um minuto e pouco
+    const q = S.mant, on = !!q && t - q[2] < 75 && t >= q[2]; if (!on && !this.f) return; if (!this.f) this.acende(); const f = this.f, fo = q && P.w.fora(q[0], q[1]); if (q && this.k !== q[2]) { this.k = q[2]; f.s.position.set(q[0], .03, q[1]); f.s.rotation.set(0, Math.random() * 6, 1.45) } this.t = (this.t || 0) + dt; const c = v.cam.position, d = q ? Math.hypot(c.x - q[0], c.z - q[1]) : 99, perto = on && d < (P.w.outdoor ? 60 : 40); f.visible = perto; if (!perto) return; const fl = f.vive(dt, this.t, on, fo ? .25 : 0); f.br.visible = f.nv.visible = on; f.br.position.set(q[0] - .24 * Math.cos(f.s.rotation.y), .016, q[1] + .24 * Math.sin(f.s.rotation.y)); f.br.material.opacity = .8 * fl; f.nv.material.opacity = .92 * fl; f.nv.scale.setScalar(1.05 + Math.random() * .16); if (on) f.hl.forEach((o, i) => { o.scale.multiplyScalar([1.9, 1.7, 1.45][i]); o.material.opacity = Math.min(1, o.material.opacity * [1, 1.15, 1.5][i]) }); const bx = q[0] - .29 * Math.cos(f.s.rotation.y), bz = q[1] + .29 * Math.sin(f.s.rotation.y), cd = Math.max(.1, Math.hypot(c.x - bx, c.y - .14, c.z - bz));
+    // o clarão vem um pouco para perto de quem olha: assim o chão não corta ele no meio
+    [[f.hl[0], .06], [f.hl[1], .45], [f.hl[2], 1.1], [f.nv, .6]].forEach(([o, e]) => { const k = Math.min(e, cd * .4) / cd; o.position.set(bx + (c.x - bx) * k, .14 + (c.y - .14) * k, bz + (c.z - bz) * k); o.scale.multiplyScalar(1 - k) }); for (const o of f.fm) { const U = o.userData; if ((U.t += dt) > 2.7) { U.t -= 2.7; U.r = Math.random() * 6.28 } const k = U.t / 2.7, l = Math.max(0, 1 - k * 3.2); o.visible = on; o.position.set(bx + Math.sin(U.r + U.t * 1.3) * k * .22 + k * k * (fo ? .9 : .25), .16 + U.t * .82, bz + Math.cos(U.r + U.t) * k * .22 + k * k * (fo ? .35 : .1)); o.scale.setScalar(.2 + k * 1.15); o.material.rotation += dt * .25; o.material.opacity = .34 * Math.min(1, k * 7) * (1 - k) * (fo ? 1.15 : 1); o.material.color.setRGB(.13 + .75 * l, .10 + .10 * l, .10 + .05 * l) } gfx9().dyn.push({ x: q[0], y: .5, z: q[1], c: 0xff2a14, i: 2.1 * fl, d: 8, t: .05, life: .05 })
+  },
+  // o bastão fica deitado: a chama sobe um pouco do chão, e o vermelho pinta o piso em volta, mesmo no claro
+  acende() {
+    const f = this.f = Resgate.aceso(0), nf = typeof CEL !== 'undefined' && CEL ? 9 : 14, c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, a] of [[0, 1], [.12, .8], [.35, .36], [.68, .1], [1, 0]]) g.addColorStop(k, `rgba(255,255,255,${a})`); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = this.tx = new THREE.CanvasTexture(c);
+    f.hl = f.s.children.filter(o => o.isSprite); for (const o of f.hl) f.add(o); f.nv = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, color: 0xff2410, transparent: true, depthWrite: false, fog: false })); f.add(f.nv); f.nv.renderOrder = -1;
+    f.br = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, color: 0xe01c0c, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); f.add(f.br); gfx9().scene.add(f);
+    // fumaça baixinha e contínua, que some antes de chegar no teto
+    f.fm = Array.from({ length: nf }, (_, i) => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: fumaFogo(), transparent: true, depthWrite: false, rotation: Math.random() * 6 })); q.userData = { t: i * 2.7 / nf, r: Math.random() * 6.28 }; f.add(q); return q })
+  },
+  evento(P, ty, x, z, a, b, n, eu) {
+    if (ty === 'mant') { Som.toca('sinal', .8); const v = P.vs[0], d = Math.round(Math.hypot(v.ctl.x - x, v.ctl.z - z)); P.avisa('Chegaram mantimentos', 'g', 'comida', `Procure o sinalizador vermelho, a ${d} metros. Está marcado no mapa.`) }
+    if (ty === 'parado9' && eu) eu.avisa('Ele farejou você', 'r', 'olho', 'Não fique muito tempo no mesmo lugar!'); if (ty === 'caca9') { P.avisa('Eles estão vindo juntos', 'r', 'caveira', 'Saia de onde você está!'); gfx9().blk = 1.6; Som.toca('grave2', 1) }
+  },
+  fim() { if (this.f) { this.f.parent?.remove(this.f); this.f.traverse(o => { if (o.isSprite || o === this.f.br) o.material.dispose() }); this.f.br.geometry.dispose(); this.tx.dispose(); this.f = null } this.k = null }
+};
+// o portão desta noite (chamado por findTarget)
+function alvosSemFim(w, S, a, c) { const g = w.gateP; if (g) c('psol', 'O portão foi soldado. Hoje não tem saída', g.x, 1.2, g.z, 2.1, 1e9, .1, [g.x, 1.25, g.z, 1.7, 1.25, .3, g.ry], .1, 1.4) }

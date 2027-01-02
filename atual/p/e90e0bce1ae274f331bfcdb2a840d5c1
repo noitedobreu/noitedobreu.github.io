@@ -1,0 +1,26 @@
+// Ranking da semana da Noite sem fim. Quem guarda é o bot do Discord; o recado vai pelo mesmo serviço que junta as salas online.
+// Vai só o apelido, o tempo e o lugar. Quando o bot está dormindo, o tempo fica guardado aqui e é mandado depois.
+const Placar = {
+  PARA: 'noitedobreu-placar-1', K: 'breu_fila', C: null, salva: null, ver9: null, verT: 0, bil: null, n: 0,
+  opc() { const o = window.__peerOpc || {}; return `${o.host && !o.secure ? 'ws' : 'wss'}://${o.host || '0.peerjs.com'}:${o.port || 443}${o.path || '/'}peerjs?key=${o.key || 'peerjs'}` },
+  // abre a ligação, e fecha sozinha quando ninguém usa
+  liga() {
+    if (this.ws && this.ws.readyState < 2) return this.pr; const id = 'nb' + Array.from({ length: 14 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.random() * 32 | 0]).join(''); return this.pr = new Promise(ok => {
+      let w; try { w = this.ws = new WebSocket(`${this.opc()}&id=${id}&token=${Math.random().toString(36).slice(2)}&version=1.5.4`) } catch { ok(null); return } const t = setTimeout(() => { w.close(); ok(null) }, 9000); w.onclose = w.onerror = () => { clearTimeout(t); ok(null); if (this.ws === w) this.ws = null; for (const f of Object.values(this.esp || {})) f(null) };
+      w.onmessage = e => { let m; try { m = JSON.parse(e.data) } catch { return } if (m.type === 'OPEN') { clearTimeout(t); ok(w) } else if (m.type === 'ANSWER' && m.src === this.PARA && m.payload) this.esp?.[m.payload.r]?.(m.payload); else if (m.type === 'EXPIRE') for (const f of Object.values(this.esp || {})) f(null) }
+    })
+  },
+  async pede(m, prazo = 9000) {
+    const w = await this.liga(); if (!w || w.readyState !== 1) return null; const r = ++this.n; this.esp = this.esp || {}; return new Promise(ok => { const fim = v => { clearTimeout(t); delete this.esp[r]; clearTimeout(this.tf); this.tf = setTimeout(() => { if (!Object.keys(this.esp).length) this.ws?.close() }, 2500); ok(v) }, t = setTimeout(() => fim(null), prazo); this.esp[r] = fim; try { w.send(JSON.stringify({ type: 'OFFER', dst: this.PARA, payload: { ...m, p: 1, r } })) } catch { fim(null) } })
+  },
+  pid() { const C = this.C; if (!/^[a-z0-9]{12}$/.test(C.pid || '')) { C.pid = Array.from(crypto.getRandomValues(new Uint8Array(12)), v => 'abcdefghijklmnopqrstuvwxyz0123456789'[v % 36]).join(''); this.salva() } return C.pid },
+  // no começo da partida o bot dá um bilhete com a hora: depois ele confere se deu tempo mesmo
+  async comeca(G) { this.bil = null; if (!this.C.rank) return; const eu = this.bil = { G, b: null, t: 0 }; for (let i = 0; i < 20 && this.bil === eu && !G.S.ph; i++) { const r = await this.pede({ q: 'ini', pid: this.pid() }); if (r?.b) { eu.b = r.b; eu.t = Math.max(0, G.S.t); return } await new Promise(f => setTimeout(f, 30000)) } },
+  // acabou: manda o tempo. Devolve { pos, de } ou null
+  async acaba(G, t, nomes) { const b = this.bil; this.bil = null; if (!this.C.rank || !b?.b || b.G !== G || t < 30) return null; const m = { q: 'fim', pid: this.pid(), b: b.b, t: Math.round(t), off: Math.round(b.t), nomes, sem: G.cfg.sem, map: G.cfg.map }; const r = await this.pede(m); if (!r) { this.guarda(m); return { fila: 1 } } this.recebe(r.v); return r },
+  guarda(m) { try { const L = JSON.parse(localStorage[this.K] || '[]'); L.push({ ...m, em: Date.now() }); localStorage[this.K] = JSON.stringify(L.slice(-5)) } catch { } },
+  async atrasados() { let L; try { L = JSON.parse(localStorage[this.K] || '[]') } catch { return } if (!Array.isArray(L) || !L.length || this.oc) return; this.oc = 1; const F = []; for (const m of L) { if (Date.now() - m.em > 8 * 864e5) continue; const r = await this.pede(m); if (!r) F.push(m); else this.recebe(r.v) } try { if (F.length) localStorage[this.K] = JSON.stringify(F); else delete localStorage[this.K] } catch { } this.oc = 0 },
+  // v: { sem, s: [[nome, segundos]], g: [[nomes, segundos]], c: campeões da semana passada }
+  recebe(v) { if (!v || !Array.isArray(v.s) || !Array.isArray(v.g)) return; const lim = L => L.slice(0, 10).filter(Array.isArray).map(q => [String(q[0] || '').slice(0, 90), Math.max(0, Math.min(359999, q[1] | 0)), q[2] ? 1 : 0]); this.ver9 = { sem: v.sem | 0, s: lim(v.s), g: lim(v.g) }; this.verT = Date.now() },
+  async ve(forca) { if (!forca && Date.now() - this.verT < 30000) return this.ver9; if (this.vendo) return this.vendo; this.vendo = this.pede({ q: 'ver', pid: this.C.rank ? this.pid() : '' }).then(r => { this.vendo = null; if (r) this.recebe(r.v); else this.verE = Date.now(); return r ? this.ver9 : null }); return this.vendo }
+};

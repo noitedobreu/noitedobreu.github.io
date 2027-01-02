@@ -1,6 +1,6 @@
 // O bot da Noite do Breu: arruma o servidor, recebe quem chega, anota o que acontece e atende pelos botões.
 'use strict';
-const { Disc, Casa, P, S } = require('./disc.js'), L = require('./plano.js'), I = require('./imagem.js'), Painel = require('./painel.js'), { pega } = require('./rede.js'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { Disc, Casa, P, S } = require('./disc.js'), L = require('./plano.js'), I = require('./imagem.js'), Painel = require('./painel.js'), { Placar } = require('./placar.js'), { pega } = require('./rede.js'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chave, COR, SITE, txt, risco, caixa, fila, foto, mini, sec, bt, lk, CINZA, VERDE, VERMELHO } = L;
 const V2 = 1 << 15, SO_ELE = 1 << 6, QUIETO = 1 << 12, PLANO = 1;
 const NAO = P.Escrever | P.EscreverTopico | P.TopicoPublico | P.TopicoFechado, EU = P.Ver | P.Escrever | P.EscreverTopico | P.Links | P.Arquivos | P.Historico | P.TopicoPublico | P.Topicos | P.Mensagens;
@@ -11,9 +11,9 @@ const um = a => a[crypto.randomInt(a.length)], curto = (s, n) => (s = String(s ?
 const nomeDe = u => u?.global_name || u?.username || 'alguém';
 
 class Bot {
-  constructor({ token, api, cdn = 'https://cdn.discordapp.com', diz = console.log, versao = `${SITE}/atual/pc.json`, novas = '', miolo = '' }) {
+  constructor({ token, api, cdn = 'https://cdn.discordapp.com', diz = console.log, versao = `${SITE}/atual/pc.json`, novas = '', miolo = '', placar = '' }) {
     this.diz = diz; this.cdn = cdn; this.urlVersao = versao; this.urlNovas = novas || versao.replace(/atual\/[^/]*$/, 'bot/novidades.json'); this.miolo = miolo; this.disc = new Disc({ token, api, diz }); this.pede = (M, r, o) => this.disc.pede(M, r, o); this.d = this.novo(); this.anel = new Map(); this.ras = new Map(); this.freio = new Map(); this.tempos = []; this.emo = {}; this.cg = {}; this.ch = {}; this.nasci = Date.now();
-    this.em = { b: n => this.emo[n] ? { id: this.emo[n], name: n } : { name: L.EMOJIS[n] }, t: n => this.emo[n] ? `<:${n}:${this.emo[n]}>` : L.EMOJIS[n] }; this.adm = Painel(this);
+    this.em = { b: n => this.emo[n] ? { id: this.emo[n], name: n } : { name: L.EMOJIS[n] }, t: n => this.emo[n] ? `<:${n}:${this.emo[n]}>` : L.EMOJIS[n] }; this.rank = new Placar(this, placar); this.adm = Painel(this);
   }
   escapa(s) { return esc(s) }
   novo() { return { cfg: { entrada: { on: 1, canal: '', foto: 1, texto: '', cargo: '', saida: 0 }, logs: { on: 1, canal: '', o: ['gente', 'mensagem', 'voz', 'equipe'] }, suporte: { on: 1, cargo: '' }, protege: { spam: 1, marca: 1, convite: 1, palavra: 0 }, cargos: [] }, paineis: {}, salas: {}, tk: {}, st: {}, meus: [], livres: [], emo: {}, n: 0, nt: 0, plano: 0 } }
@@ -26,7 +26,7 @@ class Bot {
     this.disc.caiu = e => this.diz('O Discord desligou o bot: ' + e.message); await Promise.race([this._casa, S(9000)]); if (!this.casa) this.diz('O bot ligou, mas ainda não está no servidor: ' + CONVIDA); else await this.entrou();
   }
   humor() { const [name, type] = um([['Noite do Breu', 0], ['quem apagou a luz', 3], ['passos no corredor', 2], ['o portão fechar', 3], ['a caixinha do Guizo', 2]]); return { since: null, afk: false, status: 'online', activities: [{ name, type }] } }
-  async desliga() { this.fim = true; for (const t of this.tempos) clearInterval(t); this.tempos = []; clearTimeout(this._tg); await this.salva().catch(() => { }); this.disc.desliga() }
+  async desliga() { this.fim = true; this.rank.desliga(); for (const t of this.tempos) clearInterval(t); this.tempos = []; clearTimeout(this._tg); await this.salva().catch(() => { }); this.disc.desliga() }
   trata(t, d) {
     if (t === 'GUILD_CREATE') { if (d.id !== L.SERVIDOR) return; this.casa = new Casa(d, this.disc.eu.id); this.vz = new Map((d.voice_states || []).map(v => [v.user_id, v.channel_id])); this._achou?.(); if (this.jaTentei && !this.pronto) this.entrou().catch(e => this.diz(e.message)); return }
     if (!this.casa || t === 'READY' || t === 'RESUMED' || d?.guild_id && d.guild_id !== L.SERVIDOR) return; const antes = t.startsWith('CHANNEL_') || t.startsWith('GUILD_ROLE_'); this.casa.avisa(t, d); if (antes && this.pronto) this.acha();
@@ -35,8 +35,8 @@ class Bot {
   async entrou() {
     this.jaTentei = true; if (this.pronto || this.entrando) return; this.entrando = true; try {
       this.acha(); await this.abreDados().catch(e => this.diz('Não consegui ler a memória: ' + e.message)); await this.pede('PUT', `/applications/${L.APP}/guilds/${this.casa.id}/commands`, { corpo: COMANDOS }); await this.emojis().catch(e => this.diz('Emojis: ' + e.message));
-      this.pronto = true; this.diz(`Ligado no servidor ${this.casa.nome}, com ${this.casa.gente} pessoas.`); if (this.d.plano !== PLANO) await this.arruma().catch(e => this.diz(e.message)); await this.arte().catch(e => this.diz('Figuras: ' + e.message)); await this.versao().catch(e => this.diz('Versão: ' + e.message)); await this.confere().catch(() => { });
-      const cada = (s, f) => { const t = setInterval(() => Promise.resolve().then(f).catch(e => this.diz(e.message)), s * 1000); this.tempos.push(t) }; cada(600, () => this.disc.humor(this.humor())); cada(300, () => this.versao()); cada(20, () => this.relogio())
+      this.pronto = true; this.diz(`Ligado no servidor ${this.casa.nome}, com ${this.casa.gente} pessoas.`); if (this.d.plano !== PLANO) await this.arruma().catch(e => this.diz(e.message)); await this.arte().catch(e => this.diz('Figuras: ' + e.message)); await this.versao().catch(e => this.diz('Versão: ' + e.message)); await this.confere().catch(() => { }); await this.rank.cria().catch(e => this.diz('Canal do ranking: ' + e.message)); this.rank.liga();
+      const cada = (s, f) => { const t = setInterval(() => Promise.resolve().then(f).catch(e => this.diz(e.message)), s * 1000); this.tempos.push(t) }; cada(600, () => this.disc.humor(this.humor())); cada(300, () => this.versao()); cada(20, () => this.relogio()); cada(20, () => this.rank.relogio()); this.rank.relogio().catch(e => this.diz('Ranking: ' + e.message))
     } finally { this.entrando = false }
   }
 
@@ -182,6 +182,7 @@ class Bot {
   qualPainel(i) { for (const [k, l] of Object.entries(this.d.paineis)) if (l.some(x => x.m === i.message?.id)) return k }
   async publico(i, b) {
     if (b === 'versao') { if (!this.v) await this.pegaVersao(); return this.fala(i, this.monta('novidades')) }
+    if (b === 'ranking') return this.fala(i, this.rank.quadro());
     if (b === 'monstro') { const m = L.MONSTROS[+i.data.values[0]], k = this.qualPainel(i); if (k) await this.pagina(i, this.monta(k)); return this.fala(i, caixa(COR.sangue, foto(`${SITE}/f/${m.f}.webp?a=${L.ARTE}`), txt(`## ${this.em.t(m.e)} ${m.n}\n${m.d}\n\n**Para escapar:** ${m.s}`))) }
     if (b === 'susto') return this.fala(i, caixa(COR.sangue, txt(`${this.em.t('caveira')} Quem vai levar o susto?`), fila({ type: 5, custom_id: 'p:quem', placeholder: 'Escolha a pessoa', min_values: 1, max_values: 1 })));
     if (b === 'quem') { const q = i.data.values[0], falta = this.calma(i, 'susto', 40), c = this.ch.conversa; if (falta) return this.pagina(i, caixa(COR.cobre, txt(`Espere ${falta} segundos para dar outro susto.`))); if (!c) return this.pagina(i, caixa(COR.cobre, txt('Não achei o canal de conversa.'))); await this.pagina(i, caixa(COR.sangue, txt(`${this.em.t('certo')} O susto foi para <#${c.id}>.`))); return this.manda(c.id, [caixa(COR.sangue, txt(`${this.em.t(um(['olho', 'sangue', 'caveira', 'guizo', 'noiva', 'comprido', 'costurado']))} ${um(L.SUSTOS).replace('{q}', `<@${q}>`)}`))], { marca: { users: [q] } }) }
