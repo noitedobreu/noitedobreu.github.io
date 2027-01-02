@@ -1,0 +1,33 @@
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------
+Modelos dos quatro monstros: gerados com Meshy (https://www.meshy.ai), licença CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Alterados para o jogo: malha reduzida, peito e
+boca refeitos, esqueleto, pesos e cores ajustados.
+
+Vozes da TV, do rádio, do telefone, das fitas e dos monstros: gravações do conjunto
+OHF-Voice voice-datasets, licença CC0, cortadas e misturadas para o jogo.
+Narração: sintetizada com Supertonic 3, licença OpenRAIL-M.
+
+
+Caramelo, o vira-lata: feito a partir de "Dog" (https://sketchfab.com/3d-models/dog-a89b49b3d9c647a8805d8d5287f47f48), de Yury Misiyuk (https://sketchfab.com/Tim0), licença CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Alterado para o jogo: corpo, cor, boca, esqueleto e movimentos.
